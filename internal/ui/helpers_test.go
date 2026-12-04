@@ -44,10 +44,13 @@ func (f *fakePlayer) PlayCmd(q string, idx, ep int, dub bool, quality string) *e
 const alTrending = `{"data":{"Page":{"media":[{"id":5,"title":{"romaji":"Trendy","english":"Trendy Show"},"episodes":12,"averageScore":82,"genres":["Comedy"],"description":"A trendy synopsis.","coverImage":{"color":"#e45d50"}}]}}}`
 const alPopular = `{"data":{"Page":{"media":[{"id":6,"title":{"romaji":"Popular Show"},"episodes":24,"averageScore":77}]}}}`
 const alSearch = `{"data":{"Page":{"media":[{"id":154587,"title":{"romaji":"Sousou no Frieren","english":"Frieren: Beyond Journey's End"},"episodes":28,"averageScore":90}]}}}`
-const alShow = `{"data":{"Media":{"id":154587,"title":{"romaji":"Sousou no Frieren","english":"Frieren: Beyond Journey's End"},"description":"An elf mage.","episodes":28,"averageScore":90,"genres":["Adventure","Drama"],"status":"FINISHED"}}}`
+const alShow = `{"data":{"Media":{"id":154587,"title":{"romaji":"Sousou no Frieren","english":"Frieren: Beyond Journey's End"},"description":"An elf mage.","episodes":28,"averageScore":90,"genres":["Adventure","Drama"],"status":"FINISHED","bannerImage":"","streamingEpisodes":[{"title":"Episode 1 - The Journey's End"},{"title":"Episode 2 - It Didn't Have to Be Magic..."},{"title":"Episode 3 - Killing Magic"}]}}}`
 
 // fakeAniList answers by sniffing the GraphQL query.
-func fakeAniList(t *testing.T) *anilist.Client {
+func fakeAniList(t *testing.T) *anilist.Client { return fakeAniListShow(t, alShow) }
+
+// fakeAniListShow is fakeAniList with a custom Media(id) response.
+func fakeAniListShow(t *testing.T, show string) *anilist.Client {
 	t.Helper()
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b := make([]byte, 4096)
@@ -61,7 +64,7 @@ func fakeAniList(t *testing.T) *anilist.Client {
 		case strings.Contains(q, "search:"):
 			w.Write([]byte(alSearch))
 		default:
-			w.Write([]byte(alShow))
+			w.Write([]byte(show))
 		}
 	}))
 	t.Cleanup(s.Close)

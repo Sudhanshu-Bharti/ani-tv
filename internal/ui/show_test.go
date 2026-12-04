@@ -1,0 +1,103 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"ani-tv/internal/library"
+)
+
+func openShow(t *testing.T, d Deps) tea.Model {
+	t.Helper()
+	return send(start(t, d), openShowMsg{frierenID})
+}
+
+func lineWith(t *testing.T, m tea.Model, sub string) string {
+	t.Helper()
+	for _, l := range strings.Split(view(m), "\n") {
+		if strings.Contains(l, sub) {
+			return l
+		}
+	}
+	t.Fatalf("no line with %q:\n%s", sub, view(m))
+	return ""
+}
+
+func TestShowLayout(t *testing.T) {
+	d, _ := testDeps(t)
+	m := openShow(t, d)
+	mustContain(t, m, "FRIEREN: BEYOND JOURNEY'S END", "Sousou no Frieren", "★ 9.0", "An elf mage.",
+		"The Journey's End", "Killing Magic", "▶ Play ep 1")
+}
+
+func TestShowWatchedMarks(t *testing.T) {
+	d, _ := testDeps(t)
+	d.Lib.MarkWatched(frierenID, "Frieren", 28, 1, t0)
+	d.Lib.MarkWatched(frierenID, "Frieren", 28, 2, t0)
+	m := openShow(t, d)
+	if l := lineWith(t, m, "The Journey's End"); !strings.Contains(l, "✓") {
+		t.Fatalf("ep 1 not ticked: %q", l)
+	}
+	if l := lineWith(t, m, "Killing Magic"); !strings.Contains(l, "▶") || strings.Contains(l, "✓") {
+		t.Fatalf("ep 3 should be next: %q", l)
+	}
+	mustContain(t, m, "▶ Play ep 3")
+}
+
+func TestEpisodesWithoutTitles(t *testing.T) {
+	d, _ := testDeps(t)
+	d.AL = fakeAniListShow(t, `{"data":{"Media":{"id":154587,"title":{"romaji":"Untitled"},"episodes":0}}}`)
+	d.Lib.MarkWatched(frierenID, "Untitled", 0, 1, t0)
+	d.Lib.MarkWatched(frierenID, "Untitled", 0, 2, t0)
+	m := openShow(t, d)
+	mustContain(t, m, "Episode 3")
+	if strings.Contains(view(m), "Episode 4") {
+		t.Fatal("listed an episode past the next one")
+	}
+}
+
+func TestNextAiring(t *testing.T) {
+	d, _ := testDeps(t)
+	at := time.Now().Add(3*24*time.Hour + 4*time.Hour + 30*time.Minute).Unix()
+	d.AL = fakeAniListShow(t, fmt.Sprintf(`{"data":{"Media":{"id":154587,"title":{"romaji":"Airing"},"episodes":12,"status":"RELEASING","nextAiringEpisode":{"episode":5,"airingAt":%d}}}}`, at))
+	m := openShow(t, d)
+	mustContain(t, m, "Next: ep 5 in 3d 4h")
+}
+
+func TestShowWatchLater(t *testing.T) {
+	d, _ := testDeps(t)
+	m := openShow(t, d)
+	m = send(m, key("w"))
+	if !d.Lib.InWatchLater(frierenID) {
+		t.Fatal("not in watch later")
+	}
+	mustContain(t, m, "Added to My List")
+}
+
+func TestRematchClears(t *testing.T) {
+	d, _ := testDeps(t)
+	d.Lib.Matches[frierenID] = library.Match{Query: "Sousou no Frieren", Index: 1}
+	m := openShow(t, d)
+	send(m, key("r"))
+	if _, ok := d.Lib.Matches[frierenID]; ok {
+		t.Fatal("match not cleared")
+	}
+}
+
+func TestDubToggleClearsMatch(t *testing.T) {
+	d, _ := testDeps(t)
+	d.Lib.Matches[frierenID] = library.Match{Query: "x", Index: 1}
+	m := openShow(t, d)
+	m = send(m, key("d"))
+	if !d.Lib.Shows[frierenID].Dub {
+		t.Fatal("dub not set")
+	}
+	if _, ok := d.Lib.Matches[frierenID]; ok {
+		t.Fatal("match should be cleared: dub results differ")
+	}
+	mustContain(t, m, "dub")
+}

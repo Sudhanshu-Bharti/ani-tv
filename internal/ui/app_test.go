@@ -1,9 +1,6 @@
 package ui
 
 import (
-	tea "charm.land/bubbletea/v2"
-
-	"ani-tv/internal/library"
 	"runtime"
 	"strings"
 	"testing"
@@ -63,53 +60,4 @@ func TestSearchTypingIgnoresShortcuts(t *testing.T) {
 	m = typeText(m, "q1")
 	wantNav(t, m, 1)
 	mustContain(t, m, "q1")
-}
-
-func openShow(t *testing.T, d Deps) tea.Model {
-	t.Helper()
-	return send(start(t, d), openShowMsg{frierenID})
-}
-
-func TestShowWatchedMarked(t *testing.T) {
-	d, _ := testDeps(t)
-	d.Lib.MarkWatched(frierenID, "Frieren", 28, 1, t0)
-	d.Lib.MarkWatched(frierenID, "Frieren", 28, 2, t0)
-	m := openShow(t, d)
-	v := view(m)
-	if !strings.Contains(v, "2 ✓") || strings.Contains(v, "3 ✓") {
-		t.Fatalf("episode marks wrong:\n%s", v)
-	}
-}
-
-func TestShowWatchLater(t *testing.T) {
-	d, _ := testDeps(t)
-	m := openShow(t, d)
-	send(m, key("w"))
-	if !d.Lib.InWatchLater(frierenID) {
-		t.Fatal("not in watch later")
-	}
-}
-
-func TestRematchClears(t *testing.T) {
-	d, _ := testDeps(t)
-	d.Lib.Matches[frierenID] = library.Match{Query: "Sousou no Frieren", Index: 1}
-	m := openShow(t, d)
-	send(m, key("r"))
-	if _, ok := d.Lib.Matches[frierenID]; ok {
-		t.Fatal("match not cleared")
-	}
-}
-
-func TestDubToggleClearsMatch(t *testing.T) {
-	d, _ := testDeps(t)
-	d.Lib.Matches[frierenID] = library.Match{Query: "x", Index: 1}
-	m := openShow(t, d)
-	m = send(m, key("d"))
-	if !d.Lib.Shows[frierenID].Dub {
-		t.Fatal("dub not set")
-	}
-	if _, ok := d.Lib.Matches[frierenID]; ok {
-		t.Fatal("match should be cleared: dub results differ")
-	}
-	mustContain(t, m, "dub")
 }
