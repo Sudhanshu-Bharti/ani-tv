@@ -1,6 +1,8 @@
 package ui
 
 import (
+	tea "charm.land/bubbletea/v2"
+
 	"slices"
 	"testing"
 
@@ -82,4 +84,30 @@ func TestLastLineStripsANSI(t *testing.T) {
 	if got := lastLine("Checking...\n\x1b[2K\r\x1b[1;31mEpisode not released!\x1b[0m\n\n"); got != "Episode not released!" {
 		t.Fatalf("got %q", got)
 	}
+}
+
+func TestCompletedShowPlaysLastEpisodeNotBeyond(t *testing.T) {
+	d, fp := testDeps(t)
+	d.Lib.MarkWatched(frierenID, "Frieren", 28, 28, t0)
+	d.Lib.Matches[frierenID] = library.Match{Query: "frieren", Index: 1}
+	m := openShow(t, d)
+	m = send(m, key("enter"))
+	send(m, key("p")) // after playback returns to show page
+	if !slices.Equal(fp.played, []string{"frieren#1#28", "frieren#1#28"}) {
+		t.Fatalf("played = %v", fp.played)
+	}
+}
+
+func TestCancelledFindIsIgnored(t *testing.T) {
+	d, fp := testDeps(t)
+	fp.results = frierenResults
+	var m tea.Model = start(t, d)
+	m, cmd := m.Update(frierenPlay) // "Finding…" shown, search not yet returned
+	m = send(m, key("esc"))         // user cancels
+	m = send(m, openShowMsg{5})     // and opens another show
+	m = send(m, cmd())              // late search result arrives
+	if len(fp.played) != 0 {
+		t.Fatalf("played after cancel: %v", fp.played)
+	}
+	mustContain(t, m, "esc back") // still on the other show page
 }

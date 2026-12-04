@@ -30,17 +30,28 @@ type pickedMsg struct {
 
 // msgScreen is a plain message page. locked pages (now playing) ignore keys
 // and block global shortcuts so mpv can't be orphaned by accident.
+// cancelable pages (finding a show) accept only esc, which cancels.
 type msgScreen struct {
-	text   string
-	locked bool
+	text       string
+	locked     bool
+	cancelable bool
 }
 
-func (s *msgScreen) Update(tea.Msg) (screen, tea.Cmd) { return s, nil }
-func (s *msgScreen) View(w, h int) string             { return "\n" + s.text }
-func (s *msgScreen) Capturing() bool                  { return s.locked }
+func (s *msgScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
+	if k, ok := msg.(tea.KeyPressMsg); ok && s.cancelable && k.String() == "esc" {
+		return s, func() tea.Msg { return popMsg{} }
+	}
+	return s, nil
+}
+
+func (s *msgScreen) View(w, h int) string { return "\n" + s.text }
+func (s *msgScreen) Capturing() bool      { return s.locked || s.cancelable }
 func (s *msgScreen) Hints() string {
-	if s.locked {
+	switch {
+	case s.locked:
 		return "close mpv to come back · ctrl+c force quit"
+	case s.cancelable:
+		return "esc cancel"
 	}
 	return "esc back · q quit"
 }
@@ -48,7 +59,8 @@ func (s *msgScreen) Hints() string {
 func errScreen(s string) *msgScreen { return &msgScreen{text: errStyle.Render(s)} }
 
 func (m *Model) startPlay(p playMsg) tea.Cmd {
-	m.push(&msgScreen{text: dimStyle.Render("Finding " + p.Title + " on ani-cli…")})
+	m.pending = &msgScreen{cancelable: true, text: dimStyle.Render("Finding " + p.Title + " on ani-cli…")}
+	m.push(m.pending)
 	if mt, ok := m.d.Lib.Matches[p.ID]; ok {
 		return m.playWith(p, mt)
 	}
@@ -74,6 +86,9 @@ func (m *Model) startPlay(p playMsg) tea.Cmd {
 func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case findMsg:
+		if m.top() != m.pending {
+			return nil // user cancelled or navigated away
+		}
 		if len(msg.results) == 0 {
 			text := "No match found for " + msg.p.Title + " on ani-cli.\n" +
 				"Its source may have changed: run  ani-cli -U  to update it, then try again."

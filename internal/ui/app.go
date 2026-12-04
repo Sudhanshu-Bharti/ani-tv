@@ -62,12 +62,13 @@ type popMsg struct{}
 var navNames = []string{"Home", "Search", "Library"}
 
 type Model struct {
-	d      Deps
-	w, h   int
-	nav    int
-	roots  []screen
-	stack  []screen // pages opened on top of the current nav root
-	status string   // last error worth showing (e.g. save failed)
+	d       Deps
+	w, h    int
+	nav     int
+	roots   []screen
+	stack   []screen // pages opened on top of the current nav root
+	status  string   // last error worth showing (e.g. save failed)
+	pending screen   // "Finding…" page awaiting ani-cli results
 }
 
 func New(d Deps) *Model {

@@ -49,6 +49,15 @@ func (s *show) episodes() int {
 	return s.m.d.Lib.NextEp(s.id)
 }
 
+// next is the episode to play next, never past the last known episode.
+func (s *show) next() int {
+	n := s.m.d.Lib.NextEp(s.id)
+	if s.media.Episodes > 0 {
+		n = min(n, s.media.Episodes)
+	}
+	return n
+}
+
 func (s *show) title() string {
 	if s.loaded {
 		return s.media.Name()
@@ -75,6 +84,7 @@ func (s *show) Update(msg tea.Msg) (screen, tea.Cmd) {
 	case showMsg:
 		if msg.id == s.id {
 			s.media, s.err, s.loaded = msg.media, msg.err, msg.err == nil
+			s.cur = s.next() - 1
 		}
 	case tea.KeyPressMsg:
 		lib := s.m.d.Lib
@@ -91,7 +101,7 @@ func (s *show) Update(msg tea.Msg) (screen, tea.Cmd) {
 		case "enter":
 			return s, s.play(s.cur + 1)
 		case "p":
-			return s, s.play(lib.NextEp(s.id))
+			return s, s.play(s.next())
 		case "w":
 			lib.ToggleWatchLater(s.id, s.title())
 			s.m.save()
