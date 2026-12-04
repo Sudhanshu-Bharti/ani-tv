@@ -79,3 +79,29 @@ func resize(m image.Image, src image.Rectangle, w, h int) [][][3]uint8 {
 	}
 	return out
 }
+
+// Scale returns m resized to w×h pixels (centre-cropped to that aspect when crop).
+func Scale(m image.Image, w, h int, crop bool) image.Image {
+	src := m.Bounds()
+	if crop {
+		src = cropTo(src, w, h)
+	}
+	px := resize(m, src, w, h)
+	out := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			p := px[y][x]
+			i := out.PixOffset(x, y)
+			out.Pix[i], out.Pix[i+1], out.Pix[i+2], out.Pix[i+3] = p[0], p[1], p[2], 255
+		}
+	}
+	return out
+}
+
+// Image returns a loaded image, if any.
+func (s *Store) Image(url string) (image.Image, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, ok := s.images[url]
+	return m, ok
+}

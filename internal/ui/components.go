@@ -27,6 +27,9 @@ type card struct {
 // art returns the half-block render of url, or a placeholder while it loads.
 // Unrendered urls are remembered so Update can fetch them.
 func (m *Model) art(url string, cols, rows int, crop bool) string {
+	if s, ok := m.sixelArt(url, cols, rows); ok {
+		return s
+	}
 	if url == "" || m.d.Img == nil {
 		return img.Placeholder(cols, rows)
 	}
