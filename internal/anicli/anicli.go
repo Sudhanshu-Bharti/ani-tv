@@ -72,6 +72,14 @@ func (d *Driver) Args(aniArgs ...string) []string {
 
 func (d *Driver) cmd(ctx context.Context, extraEnv []string, aniArgs ...string) *exec.Cmd {
 	c := exec.CommandContext(ctx, d.Shell, d.Args(aniArgs...)...)
+	c.Env = append(d.env(), extraEnv...)
+	c.Stdin = nil // null device: ani-cli must never get a tty
+	return c
+}
+
+// env is our environment with PATH = fake rofi dir + current PATH + the
+// system's latest PATH (so tools installed after the terminal opened are found).
+func (d *Driver) env() []string {
 	env := []string{}
 	path := ""
 	for _, kv := range os.Environ() {
@@ -81,10 +89,11 @@ func (d *Driver) cmd(ctx context.Context, extraEnv []string, aniArgs ...string) 
 		}
 		env = append(env, kv)
 	}
-	env = append(env, "PATH="+d.FakeDir+string(os.PathListSeparator)+path)
-	c.Env = append(env, extraEnv...)
-	c.Stdin = nil // null device: ani-cli must never get a tty
-	return c
+	path = d.FakeDir + string(os.PathListSeparator) + path
+	if fresh := freshPath(); fresh != "" {
+		path += string(os.PathListSeparator) + fresh
+	}
+	return append(env, "PATH="+path)
 }
 
 // Search returns ani-cli's results for query. ani-cli exits non-zero after
@@ -141,7 +150,9 @@ func (d *Driver) CheckDeps() []string {
 	}
 	var missing []string
 	for _, p := range depNames() {
-		if exec.Command(d.Shell, "-c", `command -v "$1" >/dev/null`, "sh", p).Run() != nil {
+		c := exec.Command(d.Shell, "-c", `command -v "$1" >/dev/null`, "sh", p)
+		c.Env = d.env()
+		if c.Run() != nil {
 			missing = append(missing, p)
 		}
 	}

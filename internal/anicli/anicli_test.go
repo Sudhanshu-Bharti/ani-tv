@@ -1,6 +1,7 @@
 package anicli
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -85,4 +86,22 @@ func TestDepNamesUseMpvName(t *testing.T) {
 	if !slices.Equal(depNames(), []string{"ani-cli", MpvName}) {
 		t.Fatalf("got %v", depNames())
 	}
+}
+
+// Programs installed after the terminal opened (e.g. `scoop install mpv`)
+// must still be found: the registry PATH is appended for child processes.
+func TestFreshPathAppended(t *testing.T) {
+	old := freshPath
+	freshPath = func() string { return "/fresh-from-registry" }
+	defer func() { freshPath = old }()
+	d := &Driver{Shell: "sh", FakeDir: "/fake"}
+	for _, kv := range d.PlayCmd("x", 1, 1, false, "best").Env {
+		if k, v, _ := strings.Cut(kv, "="); strings.EqualFold(k, "PATH") {
+			if !strings.HasPrefix(v, "/fake") || !strings.HasSuffix(v, string(os.PathListSeparator)+"/fresh-from-registry") {
+				t.Fatalf("PATH = %q", v)
+			}
+			return
+		}
+	}
+	t.Fatal("no PATH")
 }
