@@ -158,7 +158,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		return nil
 	case sixelPaintMsg:
-		return m.sixelPaint(msg.sig)
+		return m.sixelPaint(msg.gen)
 	case imgLoadedMsg:
 		return nil // re-render picks the image up
 	case tea.WindowSizeMsg:

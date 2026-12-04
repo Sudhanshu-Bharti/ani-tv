@@ -21,17 +21,19 @@ import (
 const sixelMark = "⠀" // braille blank: renders as a space, width 1
 
 type sixelState struct {
-	on      bool
-	cellW   int
-	cellH   int
-	scope   bool     // set while the search grid renders
-	urls    []string // art() calls with a marker, in render order
-	lastSig string
-	cache   map[string]string // url|w|h → sixel sequence
-	painted bool
+	on        bool
+	cellW     int
+	cellH     int
+	scope     bool     // set while the search grid renders
+	urls      []string // art() calls with a marker, in render order
+	lastSig   string
+	cache     map[string]string // url|w|h → sixel sequence
+	painted   bool
+	lastFrame string
+	gen       int
 }
 
-type sixelPaintMsg struct{ sig string }
+type sixelPaintMsg struct{ gen int }
 
 func newSixelState() *sixelState {
 	s := &sixelState{cellW: 10, cellH: 20, cache: map[string]string{}}
@@ -87,25 +89,30 @@ func (m *Model) sixelAfterRender(frame string) tea.Cmd {
 	}
 	sx.urls = sx.urls[:0]
 	s := strings.Join(sig, ";")
-	if s == sx.lastSig {
+	moved := s != sx.lastSig
+	if !moved && frame == sx.lastFrame {
 		return nil
 	}
-	sx.lastSig = s
+	// any text redraw can erase image cells, so repaint after every changed frame
+	sx.lastSig, sx.lastFrame = s, frame
+	sx.gen++
 	var cmds []tea.Cmd
-	if sx.painted {
-		cmds = append(cmds, tea.ClearScreen) // wipe old images; text is redrawn
+	if moved && sx.painted {
+		cmds = append(cmds, tea.ClearScreen) // wipe images at old positions; text is redrawn
 		sx.painted = false
 	}
 	if s != "" {
-		cmds = append(cmds, tick(60*time.Millisecond, func(time.Time) tea.Msg { return sixelPaintMsg{s} }))
+		gen := sx.gen
+		cmds = append(cmds, tick(40*time.Millisecond, func(time.Time) tea.Msg { return sixelPaintMsg{gen} }))
 	}
 	return tea.Sequence(cmds...)
 }
 
-func (m *Model) sixelPaint(sig string) tea.Cmd {
+func (m *Model) sixelPaint(gen int) tea.Cmd {
 	sx := m.sixel
-	if sig != sx.lastSig || sig == "" {
-		return nil
+	sig := sx.lastSig
+	if gen != sx.gen || sig == "" {
+		return nil // a newer frame superseded this one
 	}
 	var out strings.Builder
 	for _, item := range strings.Split(sig, ";") {
