@@ -1,0 +1,147 @@
+package ui
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"ani-tv/internal/anicli"
+	"ani-tv/internal/anilist"
+	"ani-tv/internal/library"
+)
+
+// fakePlayer stands in for ani-cli.
+type fakePlayer struct {
+	results []anicli.Result
+	played  []string
+}
+
+func (f *fakePlayer) Search(ctx context.Context, q string, dub bool) ([]anicli.Result, error) {
+	return f.results, nil
+}
+
+func (f *fakePlayer) PlayCmd(q string, idx, ep int, dub bool, quality string) *exec.Cmd {
+	f.played = append(f.played, q)
+	return exec.Command(os.Args[0], "-test.run=^$") // exits 0 immediately
+}
+
+const alTrending = `{"data":{"Page":{"media":[{"id":5,"title":{"romaji":"Trendy","english":"Trendy Show"},"episodes":12}]}}}`
+const alSearch = `{"data":{"Page":{"media":[{"id":154587,"title":{"romaji":"Sousou no Frieren","english":"Frieren: Beyond Journey's End"},"episodes":28,"averageScore":90}]}}}`
+const alShow = `{"data":{"Media":{"id":154587,"title":{"romaji":"Sousou no Frieren","english":"Frieren: Beyond Journey's End"},"description":"An elf mage.","episodes":28,"averageScore":90,"genres":["Adventure","Drama"],"status":"FINISHED"}}}`
+
+// fakeAniList answers by sniffing the GraphQL query.
+func fakeAniList(t *testing.T) *anilist.Client {
+	t.Helper()
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b := make([]byte, 4096)
+		n, _ := r.Body.Read(b)
+		q := string(b[:n])
+		switch {
+		case strings.Contains(q, "TRENDING_DESC"):
+			w.Write([]byte(alTrending))
+		case strings.Contains(q, "search:"):
+			w.Write([]byte(alSearch))
+		default:
+			w.Write([]byte(alShow))
+		}
+	}))
+	t.Cleanup(s.Close)
+	c := anilist.New(t.TempDir())
+	c.Endpoint = s.URL
+	return c
+}
+
+func testDeps(t *testing.T) (Deps, *fakePlayer) {
+	t.Helper()
+	lib, err := library.Load(filepath.Join(t.TempDir(), "library.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp := &fakePlayer{}
+	return Deps{Lib: lib, AL: fakeAniList(t), Ani: fp}, fp
+}
+
+// send feeds msg to m and synchronously runs every resulting command.
+func send(m tea.Model, msg tea.Msg) tea.Model {
+	queue := []tea.Msg{msg}
+	for len(queue) > 0 {
+		msg, queue = queue[0], queue[1:]
+		if b, ok := msg.(tea.BatchMsg); ok {
+			for _, c := range b {
+				if c != nil {
+					queue = append(queue, c())
+				}
+			}
+			continue
+		}
+		if msg == nil {
+			continue
+		}
+		var cmd tea.Cmd
+		m, cmd = m.Update(msg)
+		if cmd != nil {
+			queue = append(queue, cmd())
+		}
+	}
+	return m
+}
+
+func start(t *testing.T, d Deps) tea.Model {
+	t.Helper()
+	var m tea.Model = New(d)
+	m = send(m, tea.WindowSizeMsg{Width: 100, Height: 40})
+	if c := m.Init(); c != nil {
+		m = send(m, c())
+	}
+	return m
+}
+
+func key(s string) tea.KeyPressMsg {
+	switch s {
+	case "enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab}
+	case "esc":
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "down":
+		return tea.KeyPressMsg{Code: tea.KeyDown}
+	case "up":
+		return tea.KeyPressMsg{Code: tea.KeyUp}
+	case "left":
+		return tea.KeyPressMsg{Code: tea.KeyLeft}
+	case "right":
+		return tea.KeyPressMsg{Code: tea.KeyRight}
+	}
+	r := []rune(s)[0]
+	return tea.KeyPressMsg{Code: r, Text: s}
+}
+
+func typeText(m tea.Model, s string) tea.Model {
+	for _, r := range s {
+		m = send(m, key(string(r)))
+	}
+	return m
+}
+
+func view(m tea.Model) string { return m.View().Content }
+
+func mustContain(t *testing.T, m tea.Model, subs ...string) {
+	t.Helper()
+	v := view(m)
+	for _, s := range subs {
+		if !strings.Contains(v, s) {
+			t.Fatalf("view missing %q:\n%s", s, v)
+		}
+	}
+}
+
+var t0 = time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
