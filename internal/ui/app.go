@@ -89,7 +89,7 @@ func (m *Model) Init() tea.Cmd {
 	if len(m.d.Missing) > 0 {
 		return nil
 	}
-	return loadTrending(m.d.AL)
+	return tea.Batch(loadTrending(m.d.AL), loadPopular(m.d.AL))
 }
 
 func (m *Model) save() {

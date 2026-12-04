@@ -1,0 +1,75 @@
+package ui
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"testing"
+
+	"ani-tv/internal/anilist"
+	"ani-tv/internal/library"
+)
+
+func homeOf(m any) *home { return m.(*Model).roots[0].(*home) }
+
+func rowTitles(h *home) []string {
+	var out []string
+	for _, r := range h.rows() {
+		out = append(out, r.title)
+	}
+	return out
+}
+
+func TestHomeRowsAndHero(t *testing.T) {
+	d, _ := testDeps(t)
+	m := start(t, d)
+	mustContain(t, m, "Trending now", "Popular this season", "Trendy Show", "A trendy synopsis.", "▶ Play ep 1", "★ 8.2")
+}
+
+func TestHomeSkipsEmptyRows(t *testing.T) {
+	d, _ := testDeps(t)
+	m := start(t, d)
+	if got := rowTitles(homeOf(m)); !slices.Equal(got, []string{"Trending now", "Popular this season"}) {
+		t.Fatalf("rows = %v", got)
+	}
+	m = send(m, key("down"))
+	if homeOf(m).row != 1 {
+		t.Fatalf("row = %d", homeOf(m).row)
+	}
+	mustContain(t, m, "Popular Show")
+}
+
+func TestHomeContinueWatchingPlays(t *testing.T) {
+	d, fp := testDeps(t)
+	d.Lib.MarkWatched(7, "Dandadan", 12, 3, t0)
+	d.Lib.Matches[7] = library.Match{Query: "dandadan", Index: 1}
+	m := start(t, d)
+	mustContain(t, m, "Continue watching", "Dandadan", "▶ Resume ep 4", "ep 4/12")
+	send(m, key("enter"))
+	if !slices.Equal(fp.played, []string{"dandadan#1#4"}) {
+		t.Fatalf("played = %v", fp.played)
+	}
+}
+
+func TestHomeWatchLaterToast(t *testing.T) {
+	d, _ := testDeps(t)
+	m := start(t, d)
+	m = send(m, key("w"))
+	if !d.Lib.InWatchLater(5) {
+		t.Fatal("w did not add to My List")
+	}
+	mustContain(t, m, "Added to My List", "✓ In My List")
+	if got := rowTitles(homeOf(m)); got[0] != "My List" {
+		t.Fatalf("rows = %v", got)
+	}
+}
+
+func TestHomeOffline(t *testing.T) {
+	d, _ := testDeps(t)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500) }))
+	defer s.Close()
+	d.AL = anilist.New(t.TempDir())
+	d.AL.Endpoint = s.URL
+	m := start(t, d)
+	mustContain(t, m, "offline — your lists still work")
+}

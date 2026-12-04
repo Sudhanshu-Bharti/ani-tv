@@ -41,7 +41,8 @@ func (f *fakePlayer) PlayCmd(q string, idx, ep int, dub bool, quality string) *e
 	return exec.Command(os.Args[0], "-test.run=^$") // exits 0 immediately
 }
 
-const alTrending = `{"data":{"Page":{"media":[{"id":5,"title":{"romaji":"Trendy","english":"Trendy Show"},"episodes":12}]}}}`
+const alTrending = `{"data":{"Page":{"media":[{"id":5,"title":{"romaji":"Trendy","english":"Trendy Show"},"episodes":12,"averageScore":82,"genres":["Comedy"],"description":"A trendy synopsis.","coverImage":{"color":"#e45d50"}}]}}}`
+const alPopular = `{"data":{"Page":{"media":[{"id":6,"title":{"romaji":"Popular Show"},"episodes":24,"averageScore":77}]}}}`
 const alSearch = `{"data":{"Page":{"media":[{"id":154587,"title":{"romaji":"Sousou no Frieren","english":"Frieren: Beyond Journey's End"},"episodes":28,"averageScore":90}]}}}`
 const alShow = `{"data":{"Media":{"id":154587,"title":{"romaji":"Sousou no Frieren","english":"Frieren: Beyond Journey's End"},"description":"An elf mage.","episodes":28,"averageScore":90,"genres":["Adventure","Drama"],"status":"FINISHED"}}}`
 
@@ -55,6 +56,8 @@ func fakeAniList(t *testing.T) *anilist.Client {
 		switch {
 		case strings.Contains(q, "TRENDING_DESC"):
 			w.Write([]byte(alTrending))
+		case strings.Contains(q, "POPULARITY_DESC"):
+			w.Write([]byte(alPopular))
 		case strings.Contains(q, "search:"):
 			w.Write([]byte(alSearch))
 		default:

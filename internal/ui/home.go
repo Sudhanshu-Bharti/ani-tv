@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"ani-tv/internal/anilist"
 )
@@ -15,6 +17,14 @@ type trendingMsg struct {
 	err   error
 }
 
+type popularMsg struct {
+	media []anilist.Media
+	err   error
+}
+
+// homeMediaMsg brings AniList details for a library show shown in the hero.
+type homeMediaMsg struct{ media anilist.Media }
+
 func loadTrending(c *anilist.Client) tea.Cmd {
 	return func() tea.Msg {
 		ms, err := c.Trending(context.Background())
@@ -22,122 +32,296 @@ func loadTrending(c *anilist.Client) tea.Cmd {
 	}
 }
 
-type homeItem struct {
-	section string
-	label   string
-	id      int
-	title   string
-	play    *playMsg // non-nil: Enter plays directly
+func loadPopular(c *anilist.Client) tea.Cmd {
+	return func() tea.Msg {
+		s, y := anilist.CurrentSeason(time.Now())
+		ms, err := c.Popular(context.Background(), s, y)
+		return popularMsg{ms, err}
+	}
+}
+
+type homeRow struct {
+	title string
+	cards []card
+	cw    bool // Continue watching: Enter plays
 }
 
 type home struct {
-	m        *Model
-	cur      int
-	trending []anilist.Media
-	trendErr error
-	loaded   bool
+	m                  *Model
+	row, col           int
+	trending, popular  []anilist.Media
+	trendErr, popErr   error
+	trendDone, popDone bool
+	media              map[int]anilist.Media // everything AniList told us, by id
+	fetching           map[int]bool
 }
 
-func newHome(m *Model) *home { return &home{m: m} }
+func newHome(m *Model) *home {
+	return &home{m: m, media: map[int]anilist.Media{}, fetching: map[int]bool{}}
+}
 
-func (h *home) items() []homeItem {
+func (h *home) remember(ms []anilist.Media) {
 	lib := h.m.d.Lib
-	var out []homeItem
+	for _, md := range ms {
+		h.media[md.ID] = md
+		if lib.Shows[md.ID] != nil {
+			lib.SetArt(md.ID, md.CoverImage.Large, md.CoverImage.Color)
+		}
+	}
+}
+
+func score(md anilist.Media) string {
+	if md.AverageScore == 0 {
+		return ""
+	}
+	return fmt.Sprintf("★ %.1f", float64(md.AverageScore)/10)
+}
+
+func mediaCard(md anilist.Media) card {
+	return card{ID: md.ID, URL: md.CoverImage.Large, Color: md.CoverImage.Color, Title: md.Name(), Sub: score(md)}
+}
+
+// rows lists the non-empty shelves in display order.
+func (h *home) rows() []homeRow {
+	lib := h.m.d.Lib
+	var rows []homeRow
+	var cw []card
 	for _, s := range lib.ContinueWatching() {
-		ep := lib.NextEp(s.ID)
 		total := "?"
 		if s.Total > 0 {
 			total = fmt.Sprint(s.Total)
 		}
-		out = append(out, homeItem{
-			section: "Continue watching", id: s.ID, title: s.Title,
-			label: fmt.Sprintf("%s  ·  ep %d / %s  ▶", s.Title, ep, total),
-			play:  &playMsg{ID: s.ID, Title: s.Title, Titles: []string{s.Title}, Total: s.Total, Ep: ep},
-		})
+		cw = append(cw, card{ID: s.ID, URL: s.Cover, Color: s.Color, Title: s.Title,
+			Sub: fmt.Sprintf("ep %d/%s", lib.NextEp(s.ID), total)})
 	}
+	var later []card
 	for _, id := range lib.WatchLater {
-		t := ""
+		c := card{ID: id}
 		if s := lib.Shows[id]; s != nil {
-			t = s.Title
+			c.URL, c.Color, c.Title = s.Cover, s.Color, s.Title
 		}
-		out = append(out, homeItem{section: "Watch later", id: id, title: t, label: t})
+		if md, ok := h.media[id]; ok {
+			c = mediaCard(md)
+		}
+		later = append(later, c)
 	}
+	var trend, pop []card
 	for _, md := range h.trending {
-		label := md.Name()
-		if md.AverageScore > 0 {
-			label += dimStyle.Render(fmt.Sprintf("  ★ %.1f", float64(md.AverageScore)/10))
-		}
-		out = append(out, homeItem{section: "Trending", id: md.ID, title: md.Name(), label: label})
+		trend = append(trend, mediaCard(md))
 	}
-	return out
+	for _, md := range h.popular {
+		pop = append(pop, mediaCard(md))
+	}
+	for _, r := range []homeRow{
+		{"Continue watching", cw, true},
+		{"My List", later, false},
+		{"Trending now", trend, false},
+		{"Popular this season", pop, false},
+	} {
+		if len(r.cards) > 0 {
+			rows = append(rows, r)
+		}
+	}
+	return rows
+}
+
+// focused returns the current row and card, clamping the cursor first.
+func (h *home) focused() (homeRow, card, bool) {
+	rows := h.rows()
+	if len(rows) == 0 {
+		return homeRow{}, card{}, false
+	}
+	h.row = max(0, min(h.row, len(rows)-1))
+	r := rows[h.row]
+	h.col = max(0, min(h.col, len(r.cards)-1))
+	return r, r.cards[h.col], true
 }
 
 func (h *home) Update(msg tea.Msg) (screen, tea.Cmd) {
 	switch msg := msg.(type) {
 	case trendingMsg:
-		h.trending, h.trendErr, h.loaded = msg.media, msg.err, true
+		h.trending, h.trendErr, h.trendDone = msg.media, msg.err, true
+		h.remember(msg.media)
+	case popularMsg:
+		h.popular, h.popErr, h.popDone = msg.media, msg.err, true
+		h.remember(msg.media)
+	case homeMediaMsg:
+		h.remember([]anilist.Media{msg.media})
 	case tea.KeyPressMsg:
-		items := h.items()
-		ks := msg.String()
-		h.cur = listMove(ks, h.cur, len(items))
-		if len(items) == 0 {
-			return h, nil
+		return h, h.key(msg.String())
+	}
+	return h, h.fetchHero()
+}
+
+// fetchHero loads AniList details for a focused library-only show, once.
+func (h *home) fetchHero() tea.Cmd {
+	_, c, ok := h.focused()
+	if !ok || c.ID == 0 || h.fetching[c.ID] {
+		return nil
+	}
+	if _, known := h.media[c.ID]; known {
+		return nil
+	}
+	h.fetching[c.ID] = true
+	al, id := h.m.d.AL, c.ID
+	return func() tea.Msg {
+		md, err := al.Get(context.Background(), id)
+		if err != nil {
+			return nil
 		}
-		it := items[h.cur]
-		switch ks {
-		case "enter":
-			if it.play != nil {
-				p := *it.play
-				return h, func() tea.Msg { return p }
-			}
-			return h, func() tea.Msg { return openShowMsg{it.id} }
-		case "o", "right", "l":
-			return h, func() tea.Msg { return openShowMsg{it.id} }
-		case "w":
-			h.m.d.Lib.ToggleWatchLater(it.id, it.title)
-			h.m.save()
+		return homeMediaMsg{md}
+	}
+}
+
+func (h *home) key(ks string) tea.Cmd {
+	r, c, ok := h.focused()
+	if !ok {
+		return nil
+	}
+	switch ks {
+	case "up", "k":
+		h.row--
+		h.col = 0
+	case "down", "j":
+		h.row++
+		h.col = 0
+	case "left", "h":
+		h.col--
+	case "right", "l":
+		h.col++
+	case "enter":
+		if r.cw {
+			p := h.playFor(c)
+			return func() tea.Msg { return p }
+		}
+		return func() tea.Msg { return openShowMsg{c.ID} }
+	case "o":
+		return func() tea.Msg { return openShowMsg{c.ID} }
+	case "w":
+		lib := h.m.d.Lib
+		lib.ToggleWatchLater(c.ID, c.Title)
+		lib.SetArt(c.ID, c.URL, c.Color)
+		h.m.save()
+		if lib.InWatchLater(c.ID) {
+			return h.m.notify("Added to My List")
+		}
+		return h.m.notify("Removed from My List")
+	}
+	h.focused() // clamp
+	return h.fetchHero()
+}
+
+func (h *home) playFor(c card) playMsg {
+	lib := h.m.d.Lib
+	p := playMsg{ID: c.ID, Title: c.Title, Titles: []string{c.Title}, Ep: lib.NextEp(c.ID)}
+	if s := lib.Shows[c.ID]; s != nil {
+		p.Total = s.Total
+	}
+	if md, ok := h.media[c.ID]; ok {
+		p.Titles = []string{md.Title.Romaji, md.Title.English}
+		if md.Episodes > 0 {
+			p.Total = md.Episodes
 		}
 	}
-	return h, nil
+	return p
+}
+
+const heroH = 17
+
+func (h *home) hero(c card, cw bool, w int) string {
+	md, known := h.media[c.ID]
+	ac := accentFor(c.Color)
+	url := c.URL
+	if known {
+		ac = accentFor(md.CoverImage.Color)
+		if md.CoverImage.Large != "" {
+			url = md.CoverImage.Large
+		}
+	}
+	cover := h.m.art(url, 24, heroH, true)
+	textW := max(20, w-24-4)
+	var b []string
+	b = append(b, lipgloss.NewStyle().Bold(true).Foreground(ac).Render(fit(strings.ToUpper(c.Title), textW)))
+	if known && md.Title.English != "" && md.Title.Romaji != md.Title.English {
+		b = append(b, dimStyle.Render(fit(md.Title.Romaji, textW)))
+	}
+	if known {
+		var meta []string
+		if s := score(md); s != "" {
+			meta = append(meta, s)
+		}
+		if md.Episodes > 0 {
+			meta = append(meta, fmt.Sprintf("%d eps", md.Episodes))
+		}
+		if len(md.Genres) > 0 {
+			meta = append(meta, strings.Join(md.Genres[:min(3, len(md.Genres))], " · "))
+		}
+		b = append(b, fit(strings.Join(meta, "  ·  "), textW), "")
+		desc := lipgloss.NewStyle().Width(textW).Render(strings.ReplaceAll(md.Description, "\n", " "))
+		lines := strings.Split(desc, "\n")
+		if len(lines) > 4 {
+			lines = append(lines[:4], dimStyle.Render("…"))
+		}
+		b = append(b, dimStyle.Render(strings.Join(lines, "\n")))
+	} else {
+		b = append(b, "", dimStyle.Render("Loading details…"))
+	}
+	lib := h.m.d.Lib
+	play := fmt.Sprintf("▶ Play ep %d", lib.NextEp(c.ID))
+	if cw {
+		play = fmt.Sprintf("▶ Resume ep %d", lib.NextEp(c.ID))
+	}
+	list := "+ My List"
+	if lib.InWatchLater(c.ID) {
+		list = "✓ In My List"
+	}
+	b = append(b, "", button(play, true, ac)+"  "+button(list, false, ac))
+	right := lipgloss.NewStyle().Height(heroH).MaxHeight(heroH).Render(strings.Join(b, "\n"))
+	return lipgloss.JoinHorizontal(lipgloss.Top, cover, "   ", right)
 }
 
 func (h *home) View(w, height int) string {
-	items := h.items()
-	h.cur = max(0, min(h.cur, len(items)-1))
-	var lines []string
-	section := func(name string) {
-		lines = append(lines, sectionStyle.Render(name))
-	}
-	idx, focus := 0, 0
-	for _, name := range []string{"Continue watching", "Watch later", "Trending"} {
-		section(name)
-		n := 0
-		for idx < len(items) && items[idx].section == name {
-			if idx == h.cur {
-				focus = len(lines)
-			}
-			lines = append(lines, row(idx == h.cur, items[idx].label))
-			idx++
-			n++
-		}
-		if n > 0 {
-			continue
-		}
+	r, c, ok := h.focused()
+	if !ok {
 		switch {
-		case name == "Continue watching":
-			lines = append(lines, dimStyle.Render("  Nothing in progress — pick something below or press / to search"))
-		case name == "Watch later":
-			lines = append(lines, dimStyle.Render("  Empty — press w on any show to save it here"))
-		case h.trendErr != nil:
-			lines = append(lines, errStyle.Render("  offline — your lists still work"))
-		case !h.loaded:
-			lines = append(lines, dimStyle.Render("  Loading…"))
+		case h.trendErr != nil && h.popErr != nil:
+			return "\n " + errStyle.Render("offline — your lists still work") +
+				dimStyle.Render("\n\n Nothing saved yet. Press / to search once you're back online.")
+		case !h.trendDone || !h.popDone:
+			return "\n " + dimStyle.Render("Loading…")
 		}
+		return "\n " + dimStyle.Render("Nothing here yet — press / to search.")
 	}
-	from, to := window(focus, len(lines), height)
-	return strings.Join(lines[from:to], "\n")
+	rows := h.rows()
+	rowH := 1 + cardH
+	var parts []string
+	avail := height
+	if height >= heroH+2+rowH {
+		parts = append(parts, h.hero(c, r.cw, w-2), "")
+		avail -= heroH + 1
+	}
+	if h.trendErr != nil || h.popErr != nil {
+		parts = append(parts, errStyle.Render("offline — your lists still work"))
+		avail--
+	}
+	fits := max(1, avail/rowH)
+	from, to := window(h.row, len(rows), fits)
+	if h.row >= fits { // keep the focused row as the last visible one
+		from, to = h.row-fits+1, h.row+1
+	}
+	for i := from; i < to; i++ {
+		col := -1
+		if i == h.row {
+			col = h.col
+		}
+		parts = append(parts, h.m.rowStrip(rows[i].title, rows[i].cards, max(col, 0), i == h.row, w-2))
+	}
+	if to < len(rows) && avail-(to-from)*rowH >= 2 { // peek at the next shelf so users know to scroll
+		parts = append(parts, "", dimStyle.Render(rows[to].title+" ↓"))
+	}
+	return lipgloss.NewStyle().PaddingLeft(1).Render(strings.Join(parts, "\n"))
 }
 
 func (h *home) Hints() string {
-	return "↑↓ move · enter play/open · o open · w watch later · / search · tab switch · q quit"
+	return "←→↑↓ browse · enter play/open · o open · w My List · / search · s settings · ? help · q quit"
 }

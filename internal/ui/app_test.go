@@ -32,28 +32,6 @@ func TestSetupShownWhenMissing(t *testing.T) {
 	}
 }
 
-func TestHomeSections(t *testing.T) {
-	d, _ := testDeps(t)
-	m := start(t, d)
-	mustContain(t, m, "Continue watching", "Nothing in progress", "Trendy Show")
-
-	d2, _ := testDeps(t)
-	d2.Lib.MarkWatched(7, "Dandadan", 12, 3, t0)
-	m = start(t, d2)
-	mustContain(t, m, "Dandadan", "ep 4")
-}
-
-func TestHomeWatchLaterToggle(t *testing.T) {
-	d, _ := testDeps(t)
-	m := start(t, d)
-	// focus is on the first item: the trending show (no other rows yet)
-	m = send(m, key("w"))
-	if !d.Lib.InWatchLater(5) {
-		t.Fatal("w did not add to watch later")
-	}
-	mustContain(t, m, "Watch later", "Trendy Show")
-}
-
 func TestTabSwitchesNav(t *testing.T) {
 	d, _ := testDeps(t)
 	m := start(t, d)
