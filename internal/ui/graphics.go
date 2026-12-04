@@ -201,6 +201,9 @@ func (g *graphics) needPaint(frame string, ps []placement) []placement {
 		}
 		return ""
 	}
+	// hit: lines this frame changed, widened by earlier changes not yet painted
+	// over. Unchanged lines erased nothing new; what they hit before is pending.
+	hit := map[int][2]int{}
 	for y := range max(len(oldLines), len(newLines)) {
 		from, to, ok := changedSpan(line(oldLines, y), line(newLines, y))
 		if !ok {
@@ -210,6 +213,7 @@ func (g *graphics) needPaint(frame string, ps []placement) []placement {
 			from, to = min(from, d[0]), max(to, d[1])
 		}
 		g.dirty[y] = [2]int{from, to}
+		hit[y] = g.dirty[y]
 	}
 	var out []placement
 	for _, p := range ps {
@@ -218,7 +222,7 @@ func (g *graphics) needPaint(frame string, ps []placement) []placement {
 			continue
 		}
 		for y := p.y; y < p.y+p.rows; y++ {
-			if d, ok := g.dirty[y]; ok && d[0] <= p.x+p.cols-1 && d[1] >= p.x {
+			if d, ok := hit[y]; ok && d[0] <= p.x+p.cols-1 && d[1] >= p.x {
 				out = append(out, p)
 				break
 			}
@@ -249,7 +253,9 @@ func (m *Model) gfxAfterRender(frame string) tea.Cmd {
 	for _, p := range need {
 		g.pending[p.key()] = p
 	}
-	if len(g.pending) == 0 {
+	// Only a frame that needs new paints restarts the cycle. Paint/raw messages
+	// re-render an unchanged frame; bumping gen for them made every paint stale.
+	if len(need) == 0 {
 		return nil
 	}
 	g.gen++

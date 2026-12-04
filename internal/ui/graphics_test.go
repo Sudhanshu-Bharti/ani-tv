@@ -1,10 +1,18 @@
 package ui
 
 import (
-	tea "charm.land/bubbletea/v2"
+	"bytes"
+	"context"
+	"fmt"
+	"image"
+	pngenc "image/png"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
@@ -166,5 +174,69 @@ func TestCoalescedFramesWidenSpan(t *testing.T) {
 	f2 := f1[:30] + "y" + f1[31:]
 	if got := g.needPaint(f2, []placement{img}); len(got) != 1 {
 		t.Fatalf("coalesced span 5..30 must repaint the image, got %+v", got)
+	}
+}
+
+// Runs the real paint cycle (timers fire at once) with real decoded images:
+// the paint must land and the cycle must go quiet instead of looping.
+func TestPaintCycleLands(t *testing.T) {
+	var png bytes.Buffer
+	im := image.NewRGBA(image.Rect(0, 0, 4, 6))
+	for i := range im.Pix {
+		im.Pix[i] = 200
+	}
+	pngenc.Encode(&png, im)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(png.Bytes()) }))
+	defer srv.Close()
+
+	old := tick
+	tick = func(_ time.Duration, fn func(time.Time) tea.Msg) tea.Cmd {
+		return func() tea.Msg { return fn(time.Now()) }
+	}
+	defer func() { tick = old }()
+
+	d, _ := testDeps(t)
+	for i := 1; i <= 3; i++ {
+		url := fmt.Sprintf("%s/%d.png", srv.URL, i)
+		d.Lib.MarkWatched(i, "Show", 12, 1, t0)
+		d.Lib.SetArt(i, url, "")
+		if _, err := d.Img.Load(context.Background(), url); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := New(d)
+	m.gfx.mode = "sixel"
+	var tm tea.Model = m
+	// like send, but bounded, counting paints that actually reach the screen
+	landed, steps := 0, 0
+	queue := []tea.Msg{tea.WindowSizeMsg{Width: 120, Height: 40}, key("3")}
+	for len(queue) > 0 {
+		if steps++; steps > 500 {
+			t.Fatalf("paint cycle never settles (landed=%d)", landed)
+		}
+		msg := queue[0]
+		queue = queue[1:]
+		if b, ok := msg.(tea.BatchMsg); ok {
+			for _, c := range b {
+				if c != nil {
+					queue = append(queue, c())
+				}
+			}
+			continue
+		}
+		if r, ok := msg.(gfxRawMsg); ok && r.gen == m.gfx.gen && r.seq != "" {
+			landed++
+		}
+		if msg == nil {
+			continue
+		}
+		var cmd tea.Cmd
+		tm, cmd = tm.Update(msg)
+		if cmd != nil {
+			queue = append(queue, cmd())
+		}
+	}
+	if landed == 0 || len(m.gfx.pending) != 0 {
+		t.Fatalf("paint never landed: landed=%d pending=%d", landed, len(m.gfx.pending))
 	}
 }
