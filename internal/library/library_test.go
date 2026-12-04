@@ -107,3 +107,11 @@ func TestLoadCorruptBacksUp(t *testing.T) {
 		t.Fatalf("backup = %q, %v", b, err)
 	}
 }
+
+func TestEnsureUsesDefaultDub(t *testing.T) {
+	l, _ := newLib(t)
+	l.Settings.Dub = true
+	if s := l.Ensure(3, "X"); !s.Dub || s.Title != "X" {
+		t.Fatalf("got %+v", s)
+	}
+}

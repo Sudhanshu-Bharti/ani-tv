@@ -115,10 +115,13 @@ func (l *Library) Save() error {
 	return nil
 }
 
+// Ensure returns the show's entry, creating it (with the default sub/dub) if needed.
+func (l *Library) Ensure(id int, title string) *Show { return l.show(id, title) }
+
 func (l *Library) show(id int, title string) *Show {
 	s := l.Shows[id]
 	if s == nil {
-		s = &Show{ID: id}
+		s = &Show{ID: id, Dub: l.Settings.Dub}
 		l.Shows[id] = s
 	}
 	if title != "" {
