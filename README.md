@@ -26,17 +26,60 @@ that only works with the regular mpv player.
 
 If something is missing, ani-tv opens a setup screen with the install command for your OS.
 
-## Download
+## Install
 
-Grab the archive for your OS from the
-[Releases page](https://github.com/Sudhanshu-Bharti/ani-tv/releases), unpack it and
-run `ani-tv` (`ani-tv.exe` on Windows). `ani-tv --version` prints the version.
+The easy way also installs ani-cli and mpv and puts `ani-tv` on your PATH.
 
-To publish a release, push a version tag; GitHub Actions builds Windows, macOS and
-Linux packages (amd64 and arm64) with GoReleaser:
+**Windows** ([Scoop](https://scoop.sh)):
+
+```powershell
+scoop bucket add extras
+scoop bucket add ani-tv https://github.com/Sudhanshu-Bharti/homebrew-ani-tv
+scoop install ani-tv/ani-tv
+```
+
+**macOS and Linux** ([Homebrew](https://brew.sh)):
 
 ```sh
-git tag v0.1.0 && git push origin v0.1.0
+brew install Sudhanshu-Bharti/ani-tv/ani-tv
+```
+
+Then run `ani-tv`. Update later with `scoop update ani-tv` or `brew upgrade ani-tv`.
+
+### Manual download
+
+Get the archive for your system from the
+[Releases page](https://github.com/Sudhanshu-Bharti/ani-tv/releases) and unpack it.
+You still need ani-cli and mpv (see Requirements).
+
+| You have | Download |
+|----------|----------|
+| Windows PC (most) | `ani-tv_<version>_windows_x64.zip` |
+| Windows on ARM (e.g. Snapdragon laptops) | `ani-tv_<version>_windows_arm64.zip` |
+| Mac with an M1/M2/M3/M4 chip | `ani-tv_<version>_macos_apple-silicon.tar.gz` |
+| Older Intel Mac | `ani-tv_<version>_macos_intel.tar.gz` |
+| Linux PC | `ani-tv_<version>_linux_x86_64.tar.gz` |
+| Linux on ARM (e.g. Raspberry Pi 4/5) | `ani-tv_<version>_linux_arm64.tar.gz` |
+
+**First launch.** ani-tv isn't signed yet, so your OS may warn you once:
+
+- **macOS** blocks it ("Apple could not verify…"). In Terminal, in the unpacked
+  folder, run `xattr -d com.apple.quarantine ./ani-tv`, then `./ani-tv`. Or open
+  System Settings → Privacy & Security and click **Open Anyway**.
+- **Windows** may show "Windows protected your PC" when you double-click it.
+  Click **More info → Run anyway**, or start it from a terminal with `.\ani-tv.exe`.
+
+`ani-tv --version` prints the installed version.
+
+### Publishing a release (maintainers)
+
+Push a version tag; GitHub Actions builds every package with GoReleaser, publishes
+the GitHub Release and updates the Homebrew formula and Scoop manifest in
+[homebrew-ani-tv](https://github.com/Sudhanshu-Bharti/homebrew-ani-tv). That step
+needs the `TAP_GITHUB_TOKEN` repository secret: a token that can write to that repo.
+
+```sh
+git tag -a v0.1.1 -m "ani-tv v0.1.1" && git push origin v0.1.1
 ```
 
 ## Build and run

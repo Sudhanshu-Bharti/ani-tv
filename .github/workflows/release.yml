@@ -25,3 +25,5 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # can write to Sudhanshu-Bharti/homebrew-ani-tv (Homebrew formula + Scoop manifest)
+          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}

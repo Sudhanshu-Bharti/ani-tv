@@ -14,11 +14,46 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
+    # names people recognise: macos_apple-silicon, windows_x64, linux_x86_64, ...
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_
+      {{- if eq .Os "darwin" }}macos_{{ if eq .Arch "arm64" }}apple-silicon{{ else }}intel{{ end }}
+      {{- else if eq .Os "windows" }}windows_{{ if eq .Arch "amd64" }}x64{{ else }}arm64{{ end }}
+      {{- else }}linux_{{ if eq .Arch "amd64" }}x86_64{{ else }}arm64{{ end }}{{ end }}
     files:
       - README.md
 
 checksum:
   name_template: checksums.txt
+
+# Homebrew (macOS + Linux) and Scoop (Windows) share one repo:
+# github.com/Sudhanshu-Bharti/homebrew-ani-tv (Formula/ani-tv.rb, ani-tv.json at the root).
+# shortcut: `brews` is deprecated in favour of casks (removal only in GoReleaser v3; we pin v2),
+# but a formula works on Linux, declares deps, and isn't quarantined by Gatekeeper.
+brews:
+  - repository:
+      owner: Sudhanshu-Bharti
+      name: homebrew-ani-tv
+      token: "{{ .Env.TAP_GITHUB_TOKEN }}"
+    directory: Formula
+    homepage: https://github.com/Sudhanshu-Bharti/ani-tv
+    description: Terminal anime streaming app with cover art, built on ani-cli and mpv
+    dependencies:
+      - name: ani-cli
+      - name: mpv
+    install: |
+      bin.install "ani-tv"
+    test: |
+      system "#{bin}/ani-tv", "--version"
+
+scoops:
+  - repository:
+      owner: Sudhanshu-Bharti
+      name: homebrew-ani-tv
+      token: "{{ .Env.TAP_GITHUB_TOKEN }}"
+    homepage: https://github.com/Sudhanshu-Bharti/ani-tv
+    description: Terminal anime streaming app with cover art, built on ani-cli and mpv
+    depends: ["git", "extras/ani-cli", "extras/mpv"]
 
 changelog:
   sort: asc
