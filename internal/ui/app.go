@@ -78,10 +78,11 @@ type Model struct {
 	toastSeq  int
 	want      map[string]bool // cover urls seen in the last render, not yet requested
 	requested map[string]bool
+	sixel     *sixelState // SPIKE
 }
 
 func New(d Deps) *Model {
-	m := &Model{d: d, want: map[string]bool{}, requested: map[string]bool{}}
+	m := &Model{d: d, want: map[string]bool{}, requested: map[string]bool{}, sixel: newSixelState()}
 	m.roots = []screen{newHome(m), newSearch(m), newMyList(m)}
 	return m
 }
@@ -139,8 +140,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if len(m.d.Missing) > 0 || m.d.Img == nil {
 		return m, cmd
 	}
-	m.render()
-	cmds := []tea.Cmd{cmd}
+	frame := m.render()
+	cmds := []tea.Cmd{cmd, m.sixelAfterRender(frame)}
 	for url := range m.want {
 		m.requested[url] = true
 		cmds = append(cmds, m.loadImg(url))
@@ -156,6 +157,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.toast = ""
 		}
 		return nil
+	case sixelPaintMsg:
+		return m.sixelPaint(msg.gen)
 	case imgLoadedMsg:
 		return nil // re-render picks the image up
 	case tea.WindowSizeMsg:
@@ -257,6 +260,9 @@ func (m *Model) View() tea.View {
 const minW, minH = 80, 24
 
 func (m *Model) render() string {
+	if m.sixel != nil {
+		m.sixel.urls = m.sixel.urls[:0]
+	}
 	w, h := m.w, m.h
 	if len(m.d.Missing) > 0 {
 		return setupView(m.d.Missing, max(w, 40))
