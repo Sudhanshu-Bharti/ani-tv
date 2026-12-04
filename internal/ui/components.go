@@ -27,8 +27,8 @@ type card struct {
 // art returns the half-block render of url, or a placeholder while it loads.
 // Unrendered urls are remembered so Update can fetch them.
 func (m *Model) art(url string, cols, rows int, crop bool) string {
-	if s, ok := m.sixelArt(url, cols, rows); ok {
-		return s
+	if g := m.gfx; g.mode == "sixel" && m.modal == nil && url != "" && g.ready(url) {
+		return g.slot(url, cols, rows) // dialogs keep half-blocks: Sixel would draw over them
 	}
 	if url == "" || m.d.Img == nil {
 		return img.Placeholder(cols, rows)
@@ -53,14 +53,23 @@ func (m *Model) posterCard(c card, focused bool) string {
 	if focused {
 		title = title.Foreground(ac)
 	}
-	body := m.art(c.URL, artW, artH, true) + "\n" +
-		title.Render(fit(c.Title, artW)) + "\n" +
-		dimStyle.Render(fit(c.Sub, artW))
-	frame := lipgloss.NewStyle().Border(lipgloss.HiddenBorder())
+	// Focus shows only on the top/bottom frame lines and the caption: lines that
+	// hold cover art must not change, or the renderer erases Sixel images.
+	top, bottom := strings.Repeat(" ", cardW), strings.Repeat(" ", cardW)
 	if focused {
-		frame = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ac)
+		edge := lipgloss.NewStyle().Foreground(ac)
+		top = edge.Render("╭" + strings.Repeat("─", artW) + "╮")
+		bottom = edge.Render("╰" + strings.Repeat("─", artW) + "╯")
 	}
-	return frame.Render(body)
+	lines := []string{top}
+	for _, l := range strings.Split(m.art(c.URL, artW, artH, true), "\n") {
+		lines = append(lines, " "+l+" ")
+	}
+	lines = append(lines,
+		" "+title.Render(fit(c.Title, artW))+" ",
+		" "+dimStyle.Render(fit(c.Sub, artW))+" ",
+		bottom)
+	return strings.Join(lines, "\n")
 }
 
 // slots is how many cards fit across w columns.

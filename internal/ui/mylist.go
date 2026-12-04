@@ -112,12 +112,13 @@ func (v *myList) history(cards []card, w, h int) string {
 		if i == v.cur {
 			title = title.Foreground(accentFor(c.Color))
 		}
-		text := title.Render(fit(c.Title, w-thumbW-4)) + "\n" + dimStyle.Render(c.Sub)
+		// the ▸ marker sits right of the thumbnail: changes left of an image would erase it
 		marker := "  "
 		if i == v.cur {
 			marker = selStyle.Render("▸ ")
 		}
-		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, marker, v.m.art(c.URL, thumbW, thumbH, true), "  ", text))
+		text := marker + title.Render(fit(c.Title, w-thumbW-6)) + "\n  " + dimStyle.Render(c.Sub)
+		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, "  ", v.m.art(c.URL, thumbW, thumbH, true), "  ", text))
 	}
 	return strings.Join(rows, "\n")
 }

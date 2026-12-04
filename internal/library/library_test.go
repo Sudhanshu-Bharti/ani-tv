@@ -126,3 +126,18 @@ func TestSetArt(t *testing.T) {
 		t.Fatalf("got %+v", s)
 	}
 }
+
+func TestContinueWatchingStableOnTies(t *testing.T) {
+	l, _ := newLib(t)
+	for id := 1; id <= 8; id++ {
+		l.MarkWatched(id, "S", 12, 1, t0)
+	}
+	for range 20 {
+		cw := l.ContinueWatching()
+		for i := range cw {
+			if cw[i].ID != i+1 {
+				t.Fatalf("order not stable: %d at %d", cw[i].ID, i)
+			}
+		}
+	}
+}

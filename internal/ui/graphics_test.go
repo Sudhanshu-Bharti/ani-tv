@@ -1,0 +1,149 @@
+package ui
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"strings"
+	"testing"
+
+	uv "github.com/charmbracelet/ultraviolet"
+)
+
+func TestImageModeDetect(t *testing.T) {
+	for _, c := range []struct {
+		env  map[string]string
+		want string
+	}{
+		{map[string]string{"WT_SESSION": "x"}, "sixel"},
+		{map[string]string{"TERM_PROGRAM": "WezTerm"}, "sixel"},
+		{map[string]string{"TERM_PROGRAM": "iTerm.app"}, "sixel"},
+		{map[string]string{"TERM": "foot"}, "sixel"},
+		{map[string]string{"WT_SESSION": "x", "TMUX": "/tmp/t"}, "blocks"},
+		{map[string]string{"TERM_PROGRAM": "Apple_Terminal"}, "blocks"},
+		{map[string]string{"WT_SESSION": "x", "ANI_TV_IMAGES": "blocks"}, "blocks"},
+		{map[string]string{"ANI_TV_IMAGES": "sixel"}, "sixel"},
+	} {
+		got := detectImageMode(func(k string) string { return c.env[k] })
+		if got != c.want {
+			t.Errorf("%v: got %s, want %s", c.env, got, c.want)
+		}
+	}
+}
+
+func TestChangedSpan(t *testing.T) {
+	a := "hello world, nice day"
+	if _, _, ok := changedSpan(a, a); ok {
+		t.Fatal("identical lines reported changed")
+	}
+	from, to, ok := changedSpan(a, "hellO world, nicE day")
+	if !ok || from != 4 || to != 16 {
+		t.Fatalf("got %d..%d %v", from, to, ok)
+	}
+	// style-only change counts: the renderer rewrites it
+	from, to, ok = changedSpan("ab", "a\x1b[31mb\x1b[0m")
+	if !ok || from != 1 || to != 1 {
+		t.Fatalf("style change: %d..%d %v", from, to, ok)
+	}
+	// longer new line
+	if from, to, ok = changedSpan("ab", "abcd"); !ok || from != 2 || to != 3 {
+		t.Fatalf("growth: %d..%d %v", from, to, ok)
+	}
+}
+
+func TestFindPlacements(t *testing.T) {
+	g := newGraphics(func(string) string { return "" })
+	g.mode = "sixel"
+	g.order = []imgSlot{{url: "a", cols: 3, rows: 2}, {url: "b", cols: 3, rows: 2}}
+	art := func() string { return sixelMark + nbsp + nbsp + "\n" + strings.Repeat(nbsp, 3) }
+	frame := "header\n  " + strings.Replace(art(), "\n", "\n  ", 1) + "\n" + "x" + strings.Replace(art(), "\n", "\nx", 1)
+	ps := g.findPlacements(frame)
+	if len(ps) != 2 || ps[0].x != 2 || ps[0].y != 1 || ps[1].x != 1 || ps[1].y != 3 || ps[1].url != "b" {
+		t.Fatalf("got %+v", ps)
+	}
+}
+
+func TestRepaintOnlyErased(t *testing.T) {
+	g := newGraphics(func(string) string { return "" })
+	g.mode = "sixel"
+	line := func(s string) string { return s + strings.Repeat(" ", 40-len(s)) }
+	old := strings.Join([]string{line("top"), line(""), line(""), line("")}, "\n")
+	a := placement{url: "a", x: 0, y: 1, cols: 10, rows: 2}
+	b := placement{url: "b", x: 20, y: 1, cols: 10, rows: 2}
+	g.prevFrame, g.prev = old, []placement{a, b}
+
+	// change only right of b on an image line → nothing to repaint
+	next := strings.Join([]string{line("top"), line("")[:35] + "xxxxx", line(""), line("")}, "\n")
+	if got := g.needPaint(next, []placement{a, b}); len(got) != 0 {
+		t.Fatalf("repainted %+v", got)
+	}
+	// change between a and b on line 2 → span 12..15 touches neither
+	next = strings.Join([]string{line("top"), line(""), line("")[:12] + "yyyy" + line("")[16:], line("")}, "\n")
+	if got := g.needPaint(next, []placement{a, b}); len(got) != 0 {
+		t.Fatalf("repainted %+v", got)
+	}
+	// change at col 5 and col 25 on line 1 → renderer rewrites 5..25 → both erased
+	l := []byte(line(""))
+	l[5], l[25] = 'z', 'z'
+	next = strings.Join([]string{line("top"), string(l), line(""), line("")}, "\n")
+	if got := g.needPaint(next, []placement{a, b}); len(got) != 2 {
+		t.Fatalf("want both, got %+v", got)
+	}
+	// moved image is always painted
+	g.prevFrame = next
+	moved := b
+	moved.x = 21
+	if got := g.needPaint(next, []placement{a, moved}); len(got) != 1 || got[0].x != 21 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestFocusKeepsArtLinesIdentical(t *testing.T) {
+	m := testModel(t)
+	m.gfx.mode = "sixel"
+	m.gfx.ready = func(string) bool { return true }
+	c := card{URL: "http://x/cover.jpg", Title: "Frieren", Sub: "★ 9.0"}
+	off := strings.Split(m.posterCard(c, false), "\n")
+	on := strings.Split(m.posterCard(c, true), "\n")
+	for i := 1; i <= artH; i++ { // line 0 is the top frame; art follows
+		if off[i] != on[i] {
+			t.Fatalf("art line %d differs:\n%q\n%q", i, off[i], on[i])
+		}
+	}
+	if off[0] == on[0] {
+		t.Fatal("focus not visible on the frame line")
+	}
+}
+
+func TestCellSizeEventUpdatesSize(t *testing.T) {
+	m := testModel(t)
+	send(m, uv.CellSizeEvent{Width: 9, Height: 18})
+	if m.gfx.cellW != 9 || m.gfx.cellH != 18 {
+		t.Fatalf("cell = %dx%d", m.gfx.cellW, m.gfx.cellH)
+	}
+}
+
+func TestMovingFocusRepaintsNothing(t *testing.T) {
+	d, _ := testDeps(t)
+	for i := 1; i <= 6; i++ {
+		d.Lib.MarkWatched(i, "Show", 12, 1, t0)
+		d.Lib.SetArt(i, "http://x/"+string(rune('a'+i))+".jpg", "")
+	}
+	m := New(d)
+	m.gfx.mode = "sixel"
+	m.gfx.ready = func(string) bool { return true }
+	var tm tea.Model = m
+	tm = send(tm, tea.WindowSizeMsg{Width: 120, Height: 40})
+	tm = send(tm, key("3")) // My List: 6 posters in a grid
+	if len(m.gfx.prev) != 6 {
+		t.Fatalf("placements = %d", len(m.gfx.prev))
+	}
+	clear(m.gfx.pending) // pretend the first paint happened
+	tm = send(tm, key("right"))
+	tm = send(tm, key("right"))
+	if len(m.gfx.pending) != 0 {
+		t.Fatalf("focus move scheduled repaints: %v", m.gfx.pending)
+	}
+	send(tm, key("down")) // nothing below: still no repaint
+	if len(m.gfx.pending) != 0 {
+		t.Fatalf("repaints: %v", m.gfx.pending)
+	}
+}

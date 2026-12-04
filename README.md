@@ -63,10 +63,11 @@ go build .      # needs Go 1.26+
 - **Search** shows results as a poster grid.
 - **My List** has Watching, Watch later, Completed and History.
 
-Covers are drawn with half-block characters (`▀`), so they work in any terminal
-that supports 24-bit colour, such as Windows Terminal, iTerm2, kitty, WezTerm or
-GNOME Terminal. On 256-colour terminals like macOS Terminal.app they still show
-up, with fewer colours. The window needs to be at least 80×24.
+Covers are sharp images (Sixel) in terminals that support them: Windows
+Terminal, WezTerm, iTerm2, foot and mlterm. Everywhere else, including tmux,
+kitty, Ghostty and macOS Terminal.app, they're drawn with half-block characters
+(`▀`), which look like pixel art. To choose yourself, set `ANI_TV_IMAGES=sixel`
+or `ANI_TV_IMAGES=blocks`. The window needs to be at least 80×24.
 
 ## How it plays the right show
 

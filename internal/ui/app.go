@@ -3,11 +3,13 @@ package ui
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
 	"ani-tv/internal/anicli"
@@ -78,11 +80,18 @@ type Model struct {
 	toastSeq  int
 	want      map[string]bool // cover urls seen in the last render, not yet requested
 	requested map[string]bool
-	sixel     *sixelState // SPIKE
+	gfx       *graphics
 }
 
 func New(d Deps) *Model {
-	m := &Model{d: d, want: map[string]bool{}, requested: map[string]bool{}, sixel: newSixelState()}
+	m := &Model{d: d, want: map[string]bool{}, requested: map[string]bool{}, gfx: newGraphics(os.Getenv)}
+	m.gfx.ready = func(url string) bool {
+		if d.Img == nil {
+			return false
+		}
+		_, ok := d.Img.Image(url)
+		return ok
+	}
 	m.roots = []screen{newHome(m), newSearch(m), newMyList(m)}
 	return m
 }
@@ -91,7 +100,7 @@ func (m *Model) Init() tea.Cmd {
 	if len(m.d.Missing) > 0 {
 		return nil
 	}
-	return tea.Batch(loadTrending(m.d.AL), loadPopular(m.d.AL))
+	return tea.Batch(loadTrending(m.d.AL), loadPopular(m.d.AL), m.gfx.cellSizeQuery())
 }
 
 func (m *Model) save() {
@@ -141,7 +150,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	frame := m.render()
-	cmds := []tea.Cmd{cmd, m.sixelAfterRender(frame)}
+	cmds := []tea.Cmd{cmd, m.gfxAfterRender(frame)}
 	for url := range m.want {
 		m.requested[url] = true
 		cmds = append(cmds, m.loadImg(url))
@@ -157,13 +166,18 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.toast = ""
 		}
 		return nil
-	case sixelPaintMsg:
-		return m.sixelPaint(msg.gen)
+	case gfxPaintMsg:
+		return m.gfxPaint(msg.gen)
+	case gfxRawMsg:
+		return m.gfxRaw(msg)
+	case uv.CellSizeEvent:
+		m.gfx.setCellSize(msg.Width, msg.Height)
+		return nil
 	case imgLoadedMsg:
 		return nil // re-render picks the image up
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
-		return nil
+		return m.gfx.cellSizeQuery() // font size may have changed too
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 	case popMsg:
@@ -260,9 +274,7 @@ func (m *Model) View() tea.View {
 const minW, minH = 80, 24
 
 func (m *Model) render() string {
-	if m.sixel != nil {
-		m.sixel.urls = m.sixel.urls[:0]
-	}
+	m.gfx.order = m.gfx.order[:0]
 	w, h := m.w, m.h
 	if len(m.d.Missing) > 0 {
 		return setupView(m.d.Missing, max(w, 40))

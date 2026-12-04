@@ -140,9 +140,7 @@ func (s *search) View(w, h int) string {
 		cur = -1
 	}
 	if len(cards) > 0 {
-		s.m.sixel.scope = true // SPIKE
 		lines = append(lines, s.m.grid(cards, cur, w-2, h-lipgloss.Height(strings.Join(lines, "\n"))))
-		s.m.sixel.scope = false
 	}
 	return lipgloss.NewStyle().PaddingLeft(1).Render(strings.Join(lines, "\n"))
 }

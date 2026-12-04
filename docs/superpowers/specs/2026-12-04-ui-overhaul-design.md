@@ -84,3 +84,27 @@ later project.
 - How rows scroll (keep focus in view), skeleton look.
 - Tests: half-block renderer (known 2×2 image → exact cells), grid/row layout maths, screen
   smoke tests asserting key strings; existing tests keep passing.
+
+## Addendum (2026-12-04): sharp covers with Sixel
+
+The user found half-block covers too blocky and asked for sharp images on Home, Search, My List (and
+everywhere covers appear). A spike on Windows Terminal confirmed Sixel works; the remaining defect was a
+black flicker on every key press.
+
+Cause: Bubble Tea's renderer rewrites each changed line from its first to its last changed cell, erasing
+any Sixel image in that span; images were then repainted 40 ms later.
+
+Design:
+- **Mode:** `ANI_TV_IMAGES=sixel|blocks` overrides; auto = Sixel on Windows Terminal (`WT_SESSION`),
+  WezTerm, iTerm2, foot, mlterm; never inside tmux; half-blocks otherwise.
+- **Cell size:** query `CSI 16 t` at start; Bubble Tea forwards `uv.CellSizeEvent`; default 10×20 until it
+  arrives; encoded images are cached per (url, size).
+- **Placeholders:** an image area is filled with non-blank invisible cells (NBSP, top-left U+2800 marker)
+  so the renderer never "clears" across it and the app can find where each image landed in the frame.
+- **No-erase layout:** focus must not change lines that hold images — poster focus shows on the top/bottom
+  frame line and caption only; History's ▸ marker sits right of the thumbnail.
+- **Precise repaint:** the app diffs the previous and new frame cell-by-cell the same way the renderer
+  does (first..last changed cell per line); only images that are new, moved, or overlapped by a changed
+  span are repainted, ~25 ms after the frame. Nothing else is touched → no flicker on normal navigation.
+- Images are skipped while a dialog is open (dialogs keep half-blocks) and while a toast covers them.
+- Kitty graphics protocol (kitty, Ghostty) is out of scope for now; those terminals keep half-blocks.
