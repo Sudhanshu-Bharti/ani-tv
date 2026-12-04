@@ -131,13 +131,16 @@ func (d *Driver) PlayCmd(query string, index, ep int, dub bool, quality string) 
 	return d.cmd(context.Background(), []string{"ANI_CLI_PLAYER=" + MpvName}, args...)
 }
 
+// depNames are checked under the exact names ani-cli will run.
+func depNames() []string { return []string{"ani-cli", MpvName} }
+
 // CheckDeps lists missing programs, looked up through the same shell ani-cli runs in.
 func (d *Driver) CheckDeps() []string {
 	if d.Shell == "" {
 		return []string{shellName}
 	}
 	var missing []string
-	for _, p := range []string{"ani-cli", "mpv"} {
+	for _, p := range depNames() {
 		if exec.Command(d.Shell, "-c", `command -v "$1" >/dev/null`, "sh", p).Run() != nil {
 			missing = append(missing, p)
 		}

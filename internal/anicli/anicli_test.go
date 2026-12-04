@@ -78,3 +78,11 @@ func TestPlayEnvForcesMpv(t *testing.T) {
 		t.Fatalf("PATH entries = %d", paths)
 	}
 }
+
+// ani-cli runs MpvName (mpv.exe on Windows); scoop's mpv dir also has an
+// "mpv" folder that makes a bare `command -v mpv` fail in Git Bash.
+func TestDepNamesUseMpvName(t *testing.T) {
+	if !slices.Equal(depNames(), []string{"ani-cli", MpvName}) {
+		t.Fatalf("got %v", depNames())
+	}
+}
