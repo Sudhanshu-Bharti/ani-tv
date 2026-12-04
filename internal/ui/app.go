@@ -286,23 +286,22 @@ func (m *Model) render() string {
 		return lipgloss.Place(max(w, 1), max(h, 1), lipgloss.Center, lipgloss.Center,
 			dimStyle.Render("Make the window bigger (80×24)"))
 	}
-	names, under := tabs(navNames, m.nav)
-	left := logoStyle.Render(" ani-tv") + "   "
+	names, _ := tabs(navNames, m.nav)
+	left := " " + gradient("✦ ani-tv", accent, violet) + "   "
 	mode := "sub"
 	if m.d.Lib.Settings.Dub {
 		mode = "dub"
 	}
-	right := dimStyle.Render(mode+" · "+m.d.Lib.Settings.Quality+"   ? help") + " "
+	right := dimStyle.Render(mode+" · "+m.d.Lib.Settings.Quality) + "  " + keycaps("? help") + " "
 	gap := max(1, w-lipgloss.Width(left)-lipgloss.Width(names)-lipgloss.Width(right))
 	header := left + names + strings.Repeat(" ", gap) + right
-	underline := strings.Repeat(" ", lipgloss.Width(left)) + under
-	underline += dimStyle.Render(strings.Repeat("─", max(0, w-lipgloss.Width(underline))))
+	underline := rule(w)
 
 	hints := m.top().Hints()
 	if m.modal != nil {
 		hints = m.modal.Hints()
 	}
-	footer := " " + dimStyle.Render(ansi.Truncate(hints, w-2, "…"))
+	footer := " " + ansi.Truncate(keycaps(hints), w-2, "…")
 	if m.status != "" {
 		footer = " " + errStyle.Render(m.status) + "\n" + footer
 	}

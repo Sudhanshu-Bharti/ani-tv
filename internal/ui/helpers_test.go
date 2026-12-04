@@ -13,6 +13,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"ani-tv/internal/anicli"
 	"ani-tv/internal/anilist"
@@ -146,7 +147,7 @@ func typeText(m tea.Model, s string) tea.Model {
 	return m
 }
 
-func view(m tea.Model) string { return m.View().Content }
+func view(m tea.Model) string { return ansi.Strip(m.View().Content) }
 
 func mustContain(t *testing.T, m tea.Model, subs ...string) {
 	t.Helper()

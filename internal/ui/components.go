@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"image/color"
 	"strings"
 
@@ -103,17 +104,17 @@ func (m *Model) rowStrip(title string, cards []card, cur int, focused bool, w in
 	if end < len(cards) {
 		right = selStyle.Render("›")
 	}
-	head := lipgloss.NewStyle().Bold(true)
+	head, bar := lipgloss.NewStyle().Bold(true), dimStyle
 	if focused {
-		head = head.Foreground(accent)
+		head, bar = head.Foreground(accent), selStyle
 	}
-	label := head.Render(title) + " "
-	rule := dimStyle.Render(strings.Repeat("─", max(0, w-lipgloss.Width(label)-4)))
+	label := bar.Render("▍") + head.Render(title) + dimStyle.Render(fmt.Sprintf("  %d ", len(cards)))
+	line := dimStyle.Render(strings.Repeat("─", max(0, w-lipgloss.Width(label)-4)))
 	var rendered []string
 	for i := start; i < end; i++ {
 		rendered = append(rendered, m.posterCard(cards[i], focused && i == cur))
 	}
-	return label + rule + " " + left + " " + right + "\n" + joinCards(rendered)
+	return label + line + " " + left + " " + right + "\n" + joinCards(rendered)
 }
 
 // grid lays cards out in wrapped rows, scrolled so the row holding cur is visible.
@@ -147,7 +148,7 @@ func tabs(names []string, cur int) (string, string) {
 		cell := " " + n + " "
 		w := lipgloss.Width(cell)
 		if i == cur {
-			top = append(top, navActive.Render(cell))
+			top = append(top, pillActive.Render(cell))
 			under = append(under, navActive.Render(strings.Repeat("━", w)))
 		} else {
 			top = append(top, navIdle.Render(cell))

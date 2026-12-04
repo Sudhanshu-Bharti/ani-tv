@@ -3,6 +3,7 @@ package ui
 import (
 	"image/color"
 	"strconv"
+	"strings"
 
 	"charm.land/lipgloss/v2"
 )
@@ -12,6 +13,8 @@ var (
 	muted   = lipgloss.Color("#7D7D8A")
 	success = lipgloss.Color("#73D17E")
 	surface = lipgloss.Color("#2A2A35")
+	violet  = lipgloss.Color("#8B5CF6")
+	gold    = lipgloss.Color("#F5C451")
 
 	logoStyle    = lipgloss.NewStyle().Bold(true).Foreground(accent)
 	navActive    = lipgloss.NewStyle().Bold(true).Foreground(accent)
@@ -22,7 +25,44 @@ var (
 	doneStyle    = lipgloss.NewStyle().Foreground(success)
 	titleStyle   = lipgloss.NewStyle().Bold(true).Foreground(accent)
 	errStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF6B6B"))
+	keyStyle     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#E8E8F0")).Background(surface).Padding(0, 1)
+	pillActive   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#111111")).Background(accent)
 )
+
+// gradient colours each cell of s along the given stops.
+func gradient(s string, stops ...color.Color) string {
+	rs := []rune(s)
+	if len(rs) < 2 {
+		return lipgloss.NewStyle().Foreground(stops[0]).Render(s)
+	}
+	var b strings.Builder
+	for i, c := range lipgloss.Blend1D(len(rs), stops...) {
+		b.WriteString(lipgloss.NewStyle().Bold(true).Foreground(c).Render(string(rs[i])))
+	}
+	return b.String()
+}
+
+// rule is a w-wide divider fading from the accent into the background.
+func rule(w int) string {
+	if w <= 0 {
+		return ""
+	}
+	return gradient(strings.Repeat("─", w), accent, violet, surface)
+}
+
+// keycaps styles hints like "enter play · q quit": keys as caps, labels dim.
+func keycaps(hints string) string {
+	var out []string
+	for _, seg := range strings.Split(hints, " · ") {
+		k, label, _ := strings.Cut(seg, " ")
+		s := keyStyle.Render(k)
+		if label != "" {
+			s += dimStyle.Render(label) // the cap's padding is the space
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, "  ")
+}
 
 // row renders one selectable line with a ▸ marker when focused.
 func row(focused bool, s string) string {

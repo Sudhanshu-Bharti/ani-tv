@@ -26,6 +26,19 @@ that only works with the regular mpv player.
 
 If something is missing, ani-tv opens a setup screen with the install command for your OS.
 
+## Download
+
+Grab the archive for your OS from the
+[Releases page](https://github.com/Sudhanshu-Bharti/ani-tv/releases), unpack it and
+run `ani-tv` (`ani-tv.exe` on Windows). `ani-tv --version` prints the version.
+
+To publish a release, push a version tag; GitHub Actions builds Windows, macOS and
+Linux packages (amd64 and arm64) with GoReleaser:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
 ## Build and run
 
 ```sh

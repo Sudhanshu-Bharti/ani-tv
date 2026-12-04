@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"ani-tv/internal/anilist"
 )
@@ -241,22 +242,23 @@ func (h *home) hero(c card, cw bool, w int) string {
 	cover := h.m.art(url, 24, heroH, true)
 	textW := max(20, w-24-4)
 	var b []string
-	b = append(b, lipgloss.NewStyle().Bold(true).Foreground(ac).Render(fit(strings.ToUpper(c.Title), textW)))
+	b = append(b, gradient(fit(strings.ToUpper(c.Title), textW), ac, violet))
 	if known && md.Title.English != "" && md.Title.Romaji != md.Title.English {
 		b = append(b, dimStyle.Render(fit(md.Title.Romaji, textW)))
 	}
 	if known {
 		var meta []string
 		if s := score(md); s != "" {
-			meta = append(meta, s)
+			meta = append(meta, lipgloss.NewStyle().Bold(true).Foreground(gold).Render(s))
 		}
 		if md.Episodes > 0 {
 			meta = append(meta, fmt.Sprintf("%d eps", md.Episodes))
 		}
-		if len(md.Genres) > 0 {
-			meta = append(meta, strings.Join(md.Genres[:min(3, len(md.Genres))], " · "))
+		chip := lipgloss.NewStyle().Foreground(ac).Background(surface).Padding(0, 1)
+		for _, g := range md.Genres[:min(3, len(md.Genres))] {
+			meta = append(meta, chip.Render(g))
 		}
-		b = append(b, fit(strings.Join(meta, "  ·  "), textW), "")
+		b = append(b, ansi.Truncate(strings.Join(meta, "  "), textW, "…"), "")
 		desc := lipgloss.NewStyle().Width(textW).Render(strings.ReplaceAll(md.Description, "\n", " "))
 		lines := strings.Split(desc, "\n")
 		if len(lines) > 4 {

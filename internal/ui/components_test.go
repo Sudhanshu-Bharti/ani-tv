@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -128,4 +130,10 @@ func TestToastShows(t *testing.T) {
 	m := testModel(t)
 	m.notify("Added to My List")
 	mustContain(t, m, "Added to My List")
+}
+
+func TestKeycaps(t *testing.T) {
+	if got := ansi.Strip(keycaps("esc back · q quit")); got != " esc back   q quit" {
+		t.Fatalf("got %q", got)
+	}
 }

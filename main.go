@@ -14,7 +14,14 @@ import (
 	"ani-tv/internal/ui"
 )
 
+// version is set at release time by GoReleaser (-X main.version=...).
+var version = "dev"
+
 func main() {
+	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "-v") {
+		fmt.Println("ani-tv", version)
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "ani-tv:", err)
 		os.Exit(1)
