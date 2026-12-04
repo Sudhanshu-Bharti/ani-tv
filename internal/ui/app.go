@@ -53,6 +53,7 @@ type playDoneMsg struct {
 	ID  int
 	Ep  int
 	Err error
+	p   playMsg
 }
 
 // popMsg closes the top pushed screen.
@@ -147,6 +148,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case playMsg:
 		return m, m.startPlay(msg)
+	case findMsg, pickedMsg, playDoneMsg:
+		return m, m.handlePlay(msg)
 	}
 	// broadcast async results to every live screen
 	var cmds []tea.Cmd
@@ -159,9 +162,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var c tea.Cmd
 		m.stack[i], c = s.Update(msg)
 		cmds = append(cmds, c)
-	}
-	if more := m.afterBroadcast(msg); more != nil {
-		cmds = append(cmds, more)
 	}
 	return m, tea.Batch(cmds...)
 }

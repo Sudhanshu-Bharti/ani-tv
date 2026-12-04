@@ -1,0 +1,85 @@
+package ui
+
+import (
+	"slices"
+	"testing"
+
+	"ani-tv/internal/anicli"
+	"ani-tv/internal/library"
+)
+
+var frierenPlay = playMsg{
+	ID: frierenID, Title: "Frieren: Beyond Journey's End", Total: 28, Ep: 1,
+	Titles: []string{"Sousou no Frieren", "Frieren: Beyond Journey's End"},
+}
+
+var frierenResults = []anicli.Result{
+	{Index: 1, Title: "Frieren: Beyond Journey’s End"},
+	{Index: 2, Title: "Frieren: Beyond Journey’s End Season 2"},
+}
+
+func TestPlaySavesMatchAndProgress(t *testing.T) {
+	d, fp := testDeps(t)
+	fp.results = frierenResults
+	m := send(start(t, d), frierenPlay)
+	if mt := d.Lib.Matches[frierenID]; mt.Index != 1 || mt.Query != "Sousou no Frieren" {
+		t.Fatalf("match = %+v", mt)
+	}
+	if !slices.Equal(fp.played, []string{"Sousou no Frieren#1#1"}) {
+		t.Fatalf("played = %v", fp.played)
+	}
+	if s := d.Lib.Shows[frierenID]; s == nil || s.LastEp != 1 || s.Total != 28 {
+		t.Fatalf("show = %+v", s)
+	}
+	mustContain(t, m, "[Home]", "Continue watching", "ep 2")
+}
+
+func TestPlayUsesSavedMatch(t *testing.T) {
+	d, fp := testDeps(t)
+	d.Lib.Matches[frierenID] = library.Match{Query: "frieren", Index: 2}
+	send(start(t, d), frierenPlay)
+	if len(fp.searches) != 0 || !slices.Equal(fp.played, []string{"frieren#2#1"}) {
+		t.Fatalf("searches=%v played=%v", fp.searches, fp.played)
+	}
+}
+
+func TestPickerShownWhenUnsure(t *testing.T) {
+	d, fp := testDeps(t)
+	fp.results = []anicli.Result{{Index: 1, Title: "Blue Lock Episode Nagi"}, {Index: 2, Title: "Blue Lock vs U-20"}}
+	p := playMsg{ID: 9, Title: "Blue Lock", Titles: []string{"Blue Lock"}, Ep: 1}
+	m := send(start(t, d), p)
+	mustContain(t, m, "Which one is it?", "Blue Lock vs U-20")
+	if len(fp.played) != 0 {
+		t.Fatal("played before user picked")
+	}
+	m = send(m, key("down"))
+	send(m, key("enter"))
+	if d.Lib.Matches[9].Index != 2 || !slices.Equal(fp.played, []string{"Blue Lock#2#1"}) {
+		t.Fatalf("match=%+v played=%v", d.Lib.Matches[9], fp.played)
+	}
+}
+
+func TestPlayNoResults(t *testing.T) {
+	d, fp := testDeps(t)
+	m := send(start(t, d), frierenPlay)
+	mustContain(t, m, "No match found", "ani-cli -U")
+	if !slices.Equal(fp.searches, []string{"Sousou no Frieren", "Frieren: Beyond Journey's End"}) {
+		t.Fatalf("searches = %v (should try romaji then English)", fp.searches)
+	}
+}
+
+func TestPlayFailureNotMarked(t *testing.T) {
+	d, fp := testDeps(t)
+	fp.results, fp.fail = frierenResults, true
+	m := send(start(t, d), frierenPlay)
+	mustContain(t, m, "Playback failed")
+	if s := d.Lib.Shows[frierenID]; s != nil && s.LastEp != 0 {
+		t.Fatal("failed play was marked watched")
+	}
+}
+
+func TestLastLineStripsANSI(t *testing.T) {
+	if got := lastLine("Checking...\n\x1b[2K\r\x1b[1;31mEpisode not released!\x1b[0m\n\n"); got != "Episode not released!" {
+		t.Fatalf("got %q", got)
+	}
+}

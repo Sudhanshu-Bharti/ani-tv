@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,16 +21,22 @@ import (
 
 // fakePlayer stands in for ani-cli.
 type fakePlayer struct {
-	results []anicli.Result
-	played  []string
+	results  []anicli.Result
+	searches []string
+	played   []string // "query#index#ep"
+	fail     bool
 }
 
 func (f *fakePlayer) Search(ctx context.Context, q string, dub bool) ([]anicli.Result, error) {
+	f.searches = append(f.searches, q)
 	return f.results, nil
 }
 
 func (f *fakePlayer) PlayCmd(q string, idx, ep int, dub bool, quality string) *exec.Cmd {
-	f.played = append(f.played, q)
+	f.played = append(f.played, fmt.Sprintf("%s#%d#%d", q, idx, ep))
+	if f.fail {
+		return exec.Command("ani-tv-no-such-program")
+	}
 	return exec.Command(os.Args[0], "-test.run=^$") // exits 0 immediately
 }
 
