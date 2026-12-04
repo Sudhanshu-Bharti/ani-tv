@@ -87,7 +87,8 @@ func TestRepaintOnlyErased(t *testing.T) {
 	if got := g.needPaint(next, []placement{a, b}); len(got) != 2 {
 		t.Fatalf("want both, got %+v", got)
 	}
-	// moved image is always painted
+	// moved image is always painted (after the previous paint landed)
+	clear(g.dirty)
 	g.prevFrame = next
 	moved := b
 	moved.x = 21
@@ -136,7 +137,8 @@ func TestMovingFocusRepaintsNothing(t *testing.T) {
 	if len(m.gfx.prev) != 6 {
 		t.Fatalf("placements = %d", len(m.gfx.prev))
 	}
-	clear(m.gfx.pending) // pretend the first paint happened
+	clear(m.gfx.pending) // pretend the first paint landed
+	clear(m.gfx.dirty)
 	tm = send(tm, key("right"))
 	tm = send(tm, key("right"))
 	if len(m.gfx.pending) != 0 {
@@ -145,5 +147,24 @@ func TestMovingFocusRepaintsNothing(t *testing.T) {
 	send(tm, key("down")) // nothing below: still no repaint
 	if len(m.gfx.pending) != 0 {
 		t.Fatalf("repaints: %v", m.gfx.pending)
+	}
+}
+
+// Two updates before one screen flush: the renderer rewrites the combined
+// span 5..30, erasing an image at 10..19 that neither update touched alone.
+func TestCoalescedFramesWidenSpan(t *testing.T) {
+	g := newGraphics(func(string) string { return "" })
+	g.mode = "sixel"
+	blank := strings.Repeat(" ", 40)
+	img := placement{url: "a", x: 10, y: 0, cols: 10, rows: 1}
+	g.prevFrame, g.prev = blank, []placement{img}
+	f1 := blank[:5] + "x" + blank[6:]
+	if got := g.needPaint(f1, []placement{img}); len(got) != 0 {
+		t.Fatalf("frame 1 alone should not touch the image: %+v", got)
+	}
+	g.prevFrame = f1
+	f2 := f1[:30] + "y" + f1[31:]
+	if got := g.needPaint(f2, []placement{img}); len(got) != 1 {
+		t.Fatalf("coalesced span 5..30 must repaint the image, got %+v", got)
 	}
 }

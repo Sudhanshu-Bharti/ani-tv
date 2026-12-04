@@ -167,7 +167,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		return nil
 	case gfxPaintMsg:
-		return m.gfxPaint(msg.gen)
+		return m.gfxPaint(msg)
 	case gfxRawMsg:
 		return m.gfxRaw(msg)
 	case uv.CellSizeEvent:
@@ -230,6 +230,13 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		m.modal, cmd = m.modal.Update(k)
 		return cmd
 	}
+	// Tab never types anything, so it switches tabs even while the search box has focus.
+	switch ks {
+	case "tab":
+		return m.switchNav((m.nav + 1) % len(navNames))
+	case "shift+tab":
+		return m.switchNav((m.nav + len(navNames) - 1) % len(navNames))
+	}
 	capturing := false
 	if c, ok := m.top().(capturer); ok {
 		capturing = c.Capturing()
@@ -238,10 +245,6 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		switch ks {
 		case "q":
 			return tea.Quit
-		case "tab":
-			return m.switchNav((m.nav + 1) % len(navNames))
-		case "shift+tab":
-			return m.switchNav((m.nav + len(navNames) - 1) % len(navNames))
 		case "1", "2", "3":
 			return m.switchNav(int(ks[0] - '1'))
 		case "/":

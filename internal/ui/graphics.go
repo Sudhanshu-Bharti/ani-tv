@@ -75,22 +75,30 @@ type graphics struct {
 	prevFrame    string
 	pending      map[string]placement
 	gen          int
+	// dirty is, per line, the bounding span of every change since the last
+	// paint landed. Several updates can reach one screen flush, and the
+	// renderer then rewrites their combined span, not each one separately.
+	dirty map[int][2]int
 
 	mu    sync.Mutex
 	cache map[string]string // placement size key → Sixel sequence
 }
 
-type gfxPaintMsg struct{ gen int }
+type gfxPaintMsg struct {
+	gen    int
+	settle bool // safety repaint after things went quiet; never schedules another
+}
 
 type gfxRawMsg struct {
-	gen  int
-	seq  string
-	done []string // pending keys painted
+	gen    int
+	seq    string
+	done   []string // pending keys painted
+	settle bool
 }
 
 func newGraphics(getenv func(string) string) *graphics {
 	return &graphics{mode: detectImageMode(getenv), cellW: 10, cellH: 20,
-		pending: map[string]placement{}, cache: map[string]string{}}
+		pending: map[string]placement{}, cache: map[string]string{}, dirty: map[int][2]int{}}
 }
 
 // slot returns the placeholder for a Sixel image, recording it for this frame.
@@ -193,11 +201,16 @@ func (g *graphics) needPaint(frame string, ps []placement) []placement {
 		}
 		return ""
 	}
-	type span struct {
-		from, to int
-		ok       bool
+	for y := range max(len(oldLines), len(newLines)) {
+		from, to, ok := changedSpan(line(oldLines, y), line(newLines, y))
+		if !ok {
+			continue
+		}
+		if d, seen := g.dirty[y]; seen {
+			from, to = min(from, d[0]), max(to, d[1])
+		}
+		g.dirty[y] = [2]int{from, to}
 	}
-	spans := map[int]span{}
 	var out []placement
 	for _, p := range ps {
 		if !prevKeys[p.key()] {
@@ -205,12 +218,7 @@ func (g *graphics) needPaint(frame string, ps []placement) []placement {
 			continue
 		}
 		for y := p.y; y < p.y+p.rows; y++ {
-			s, seen := spans[y]
-			if !seen {
-				s.from, s.to, s.ok = changedSpan(line(oldLines, y), line(newLines, y))
-				spans[y] = s
-			}
-			if s.ok && s.from <= p.x+p.cols-1 && s.to >= p.x {
+			if d, ok := g.dirty[y]; ok && d[0] <= p.x+p.cols-1 && d[1] >= p.x {
 				out = append(out, p)
 				break
 			}
@@ -247,13 +255,22 @@ func (m *Model) gfxAfterRender(frame string) tea.Cmd {
 	g.gen++
 	gen := g.gen
 	// paint after the renderer has flushed this frame (one frame ≈ 16 ms)
-	return tick(25*time.Millisecond, func(time.Time) tea.Msg { return gfxPaintMsg{gen} })
+	return tick(25*time.Millisecond, func(time.Time) tea.Msg { return gfxPaintMsg{gen: gen} })
 }
 
 // paint encodes pending images off the UI goroutine.
-func (m *Model) gfxPaint(gen int) tea.Cmd {
+func (m *Model) gfxPaint(msg gfxPaintMsg) tea.Cmd {
 	g := m.gfx
-	if gen != g.gen || len(g.pending) == 0 {
+	gen := msg.gen
+	if gen != g.gen {
+		return nil
+	}
+	if msg.settle { // nothing changed since the last paint: paint it all again
+		for _, p := range g.prev {
+			g.pending[p.key()] = p
+		}
+	}
+	if len(g.pending) == 0 {
 		return nil
 	}
 	var hidden func(placement) bool = func(placement) bool { return false }
@@ -283,7 +300,7 @@ func (m *Model) gfxPaint(gen int) tea.Cmd {
 			fmt.Fprintf(&b, "\x1b7\x1b[%d;%dH%s\x1b8", p.y+1, p.x+1, seq)
 			done = append(done, p.key())
 		}
-		return gfxRawMsg{gen: gen, seq: b.String(), done: done}
+		return gfxRawMsg{gen: gen, seq: b.String(), done: done, settle: msg.settle}
 	}
 }
 
@@ -295,7 +312,15 @@ func (m *Model) gfxRaw(msg gfxRawMsg) tea.Cmd {
 	for _, k := range msg.done {
 		delete(g.pending, k)
 	}
-	return tea.Raw(msg.seq)
+	clear(g.dirty)
+	if msg.settle {
+		return tea.Raw(msg.seq)
+	}
+	// Safety net: if the screen stays quiet, paint everything once more. Drawing
+	// an image over itself doesn't flicker, and it heals any erase we missed.
+	gen := g.gen
+	return tea.Batch(tea.Raw(msg.seq),
+		tick(300*time.Millisecond, func(time.Time) tea.Msg { return gfxPaintMsg{gen: gen, settle: true} }))
 }
 
 func (g *graphics) encode(store *img.Store, p placement, cw, ch int) string {
