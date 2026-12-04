@@ -1,0 +1,175 @@
+// Package library stores the user's local watch state in one JSON file.
+package library
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"time"
+)
+
+type Show struct {
+	ID        int
+	Title     string
+	Total     int // 0 = unknown
+	Watched   []int
+	LastEp    int
+	UpdatedAt time.Time
+	Dub       bool
+}
+
+type Match struct {
+	Query    string
+	Index    int
+	Title    string
+	Episodes int
+}
+
+type HistoryEntry struct {
+	ShowID int
+	Title  string
+	Ep     int
+	At     time.Time
+}
+
+type Settings struct {
+	Dub     bool
+	Quality string
+}
+
+type Library struct {
+	Shows      map[int]*Show
+	WatchLater []int
+	Completed  []int
+	History    []HistoryEntry
+	Matches    map[int]Match
+	Settings   Settings
+	path       string
+}
+
+func DefaultPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "ani-tv", "library.json"), nil
+}
+
+// Load reads path. Missing file gives an empty library; a corrupt file is
+// kept as path+".bad" so user data is never silently lost.
+func Load(path string) (*Library, error) {
+	l := &Library{path: path}
+	b, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return nil, err
+	default:
+		if jerr := json.Unmarshal(b, l); jerr != nil {
+			if err := os.WriteFile(path+".bad", b, 0o644); err != nil {
+				return nil, err
+			}
+			l = &Library{path: path}
+		}
+	}
+	if l.Shows == nil {
+		l.Shows = map[int]*Show{}
+	}
+	if l.Matches == nil {
+		l.Matches = map[int]Match{}
+	}
+	if l.Settings.Quality == "" {
+		l.Settings.Quality = "best"
+	}
+	return l, nil
+}
+
+// Save writes atomically: temp file in the same dir, then rename.
+func (l *Library) Save() error {
+	dir := filepath.Dir(l.path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(l, "", "  ")
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, "library-*.json")
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(b)
+	cerr := f.Close()
+	if err := errors.Join(werr, cerr); err != nil {
+		os.Remove(f.Name())
+		return err
+	}
+	if err := os.Rename(f.Name(), l.path); err != nil {
+		os.Remove(f.Name())
+		return err
+	}
+	return nil
+}
+
+func (l *Library) show(id int, title string) *Show {
+	s := l.Shows[id]
+	if s == nil {
+		s = &Show{ID: id}
+		l.Shows[id] = s
+	}
+	if title != "" {
+		s.Title = title
+	}
+	return s
+}
+
+func (l *Library) MarkWatched(id int, title string, total, ep int, now time.Time) {
+	s := l.show(id, title)
+	if total > 0 {
+		s.Total = total
+	}
+	if !slices.Contains(s.Watched, ep) {
+		s.Watched = append(s.Watched, ep)
+		slices.Sort(s.Watched)
+	}
+	s.LastEp = ep
+	s.UpdatedAt = now
+	l.History = append(l.History, HistoryEntry{ShowID: id, Title: s.Title, Ep: ep, At: now})
+	l.WatchLater = slices.DeleteFunc(l.WatchLater, func(x int) bool { return x == id })
+	if s.Total > 0 && ep >= s.Total && !slices.Contains(l.Completed, id) {
+		l.Completed = append(l.Completed, id)
+	}
+}
+
+func (l *Library) ContinueWatching() []*Show {
+	var out []*Show
+	for id, s := range l.Shows {
+		if s.LastEp > 0 && !slices.Contains(l.Completed, id) {
+			out = append(out, s)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
+	return out
+}
+
+func (l *Library) NextEp(id int) int {
+	if s := l.Shows[id]; s != nil {
+		return s.LastEp + 1
+	}
+	return 1
+}
+
+func (l *Library) InWatchLater(id int) bool { return slices.Contains(l.WatchLater, id) }
+
+func (l *Library) ToggleWatchLater(id int, title string) {
+	if l.InWatchLater(id) {
+		l.WatchLater = slices.DeleteFunc(l.WatchLater, func(x int) bool { return x == id })
+		return
+	}
+	l.show(id, title)
+	l.WatchLater = append(l.WatchLater, id)
+}
