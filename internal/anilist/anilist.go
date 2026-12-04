@@ -1,0 +1,158 @@
+// Package anilist reads public anime metadata from AniList (no auth) with a file cache.
+package anilist
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+type Media struct {
+	ID    int `json:"id"`
+	Title struct {
+		Romaji  string `json:"romaji"`
+		English string `json:"english"`
+	} `json:"title"`
+	Description  string   `json:"description"`
+	Episodes     int      `json:"episodes"`
+	AverageScore int      `json:"averageScore"`
+	Genres       []string `json:"genres"`
+	Status       string   `json:"status"`
+	Season       string   `json:"season"`
+	SeasonYear   int      `json:"seasonYear"`
+}
+
+// Name is the display title: English when AniList has one, else romaji.
+func (m Media) Name() string {
+	if m.Title.English != "" {
+		return m.Title.English
+	}
+	return m.Title.Romaji
+}
+
+type Client struct {
+	Endpoint string
+	CacheDir string
+	HTTP     *http.Client
+}
+
+func New(cacheDir string) *Client {
+	return &Client{
+		Endpoint: "https://graphql.anilist.co",
+		CacheDir: cacheDir,
+		HTTP:     &http.Client{Timeout: 15 * time.Second},
+	}
+}
+
+const fields = `id title{romaji english} description episodes averageScore genres status season seasonYear`
+
+const (
+	ttlList = 6 * time.Hour
+	ttlShow = 7 * 24 * time.Hour
+)
+
+func (c *Client) Trending(ctx context.Context) ([]Media, error) {
+	q := `{Page(perPage:20){media(type:ANIME,sort:TRENDING_DESC,isAdult:false){` + fields + `}}}`
+	return c.page(ctx, q, nil)
+}
+
+func (c *Client) Search(ctx context.Context, s string) ([]Media, error) {
+	q := `query($q:String){Page(perPage:20){media(search:$q,type:ANIME,isAdult:false){` + fields + `}}}`
+	return c.page(ctx, q, map[string]any{"q": s})
+}
+
+func (c *Client) Get(ctx context.Context, id int) (Media, error) {
+	q := `query($id:Int){Media(id:$id,type:ANIME){` + fields + `}}`
+	var out struct {
+		Data struct{ Media Media } `json:"data"`
+	}
+	if err := c.query(ctx, q, map[string]any{"id": id}, ttlShow, &out); err != nil {
+		return Media{}, err
+	}
+	m := out.Data.Media
+	m.Description = stripHTML(m.Description)
+	return m, nil
+}
+
+func (c *Client) page(ctx context.Context, q string, vars map[string]any) ([]Media, error) {
+	var out struct {
+		Data struct{ Page struct{ Media []Media } } `json:"data"`
+	}
+	if err := c.query(ctx, q, vars, ttlList, &out); err != nil {
+		return nil, err
+	}
+	ms := out.Data.Page.Media
+	for i := range ms {
+		ms[i].Description = stripHTML(ms[i].Description)
+	}
+	return ms, nil
+}
+
+// query serves fresh cache, else the network, else stale cache of any age.
+func (c *Client) query(ctx context.Context, q string, vars map[string]any, ttl time.Duration, out any) error {
+	body, _ := json.Marshal(map[string]any{"query": q, "variables": vars})
+	sum := sha256.Sum256(body)
+	path := filepath.Join(c.CacheDir, "anilist", hex.EncodeToString(sum[:])+".json")
+
+	if st, err := os.Stat(path); err == nil && time.Since(st.ModTime()) < ttl {
+		if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, out) == nil {
+			return nil
+		}
+	}
+	b, netErr := c.fetch(ctx, body)
+	if netErr == nil {
+		if err := json.Unmarshal(b, out); err != nil {
+			return err
+		}
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		os.WriteFile(path, b, 0o644) // cache write failure only costs a refetch
+		return nil
+	}
+	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, out) == nil {
+		return nil
+	}
+	return netErr
+}
+
+func (c *Client) fetch(ctx context.Context, body []byte) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Endpoint, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("anilist: HTTP %d", resp.StatusCode)
+	}
+	return b, nil
+}
+
+var (
+	brRe  = regexp.MustCompile(`(?i)<br\s*/?>\s*`)
+	tagRe = regexp.MustCompile(`<[^>]*>`)
+)
+
+func stripHTML(s string) string {
+	s = brRe.ReplaceAllString(s, "\n")
+	s = tagRe.ReplaceAllString(s, "")
+	return strings.TrimSpace(strings.NewReplacer("&quot;", `"`, "&amp;", "&", "&#039;", "'", "&lt;", "<", "&gt;", ">").Replace(s))
+}
