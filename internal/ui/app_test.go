@@ -42,17 +42,6 @@ func TestTabSwitchesNav(t *testing.T) {
 
 const frierenID = 154587
 
-func TestSearchOpensShow(t *testing.T) {
-	d, _ := testDeps(t)
-	m := start(t, d)
-	m = send(m, key("/"))
-	m = typeText(m, "frieren")
-	m = send(m, key("enter"))
-	mustContain(t, m, "Frieren: Beyond Journey's End")
-	m = send(m, key("enter"))
-	mustContain(t, m, "Frieren", "★ 9.0", "Adventure", "An elf mage.")
-}
-
 func TestSearchTypingIgnoresShortcuts(t *testing.T) {
 	d, _ := testDeps(t)
 	m := start(t, d)

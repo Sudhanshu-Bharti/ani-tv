@@ -144,3 +144,21 @@ func tabs(names []string, cur int) (string, string) {
 	}
 	return strings.Join(top, " "), strings.Join(under, " ")
 }
+
+// gridMove moves cur in a grid of n items laid out cols wide.
+func gridMove(ks string, cur, n, cols int) int {
+	cols = max(1, cols)
+	switch ks {
+	case "left", "h":
+		cur--
+	case "right", "l":
+		cur++
+	case "up", "k":
+		cur -= cols
+	case "down", "j":
+		if cur+cols < n {
+			cur += cols
+		}
+	}
+	return max(0, min(cur, n-1))
+}

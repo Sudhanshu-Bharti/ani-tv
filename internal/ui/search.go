@@ -7,6 +7,7 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"ani-tv/internal/anilist"
 )
@@ -26,6 +27,7 @@ type search struct {
 	loading bool
 	err     error
 	q       string
+	cols    int
 }
 
 func newSearch(m *Model) *search {
@@ -80,57 +82,72 @@ func (s *search) Update(msg tea.Msg) (screen, tea.Cmd) {
 			s.in, cmd = s.in.Update(msg)
 			return s, cmd
 		}
-		if (ks == "up" || ks == "k") && s.cur == 0 {
+		if (ks == "up" || ks == "k") && s.cur < s.cols {
 			return s, s.focus()
 		}
-		s.cur = listMove(ks, s.cur, len(s.results))
+		s.cur = gridMove(ks, s.cur, len(s.results), s.cols)
 		if len(s.results) == 0 {
 			return s, nil
 		}
 		it := s.results[s.cur]
 		switch ks {
-		case "enter", "right", "l":
+		case "enter":
 			return s, func() tea.Msg { return openShowMsg{it.ID} }
 		case "w":
-			s.m.d.Lib.ToggleWatchLater(it.ID, it.Name())
+			lib := s.m.d.Lib
+			lib.ToggleWatchLater(it.ID, it.Name())
+			lib.SetArt(it.ID, it.CoverImage.Large, it.CoverImage.Color)
 			s.m.save()
+			if lib.InWatchLater(it.ID) {
+				return s, s.m.notify("Added to My List")
+			}
+			return s, s.m.notify("Removed from My List")
 		}
 	}
 	return s, nil
 }
 
 func (s *search) View(w, h int) string {
-	s.in.SetWidth(min(60, w-6))
-	lines := []string{"", s.in.View(), ""}
+	s.in.SetWidth(min(60, w-8))
+	s.cols = gridCols(w - 2)
+	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
+	if s.inList {
+		box = box.BorderForeground(muted)
+	} else {
+		box = box.BorderForeground(accent)
+	}
+	lines := []string{box.Render(s.in.View()), ""}
 	switch {
 	case s.loading:
-		lines = append(lines, dimStyle.Render("  Searching…"))
+		lines = append(lines, dimStyle.Render("Searching…"))
 	case s.err != nil:
-		lines = append(lines, errStyle.Render("  Search failed: "+s.err.Error()))
+		lines = append(lines, errStyle.Render("Search failed: "+s.err.Error()))
 	case s.q != "" && len(s.results) == 0:
-		lines = append(lines, dimStyle.Render("  No results for “"+s.q+"”"))
+		lines = append(lines, dimStyle.Render("No results for “"+s.q+"”"))
+	case s.q == "":
+		lines = append(lines, dimStyle.Render("Type a title and press enter."))
 	}
-	var rows []string
-	for i, md := range s.results {
-		extra := ""
-		if md.Episodes > 0 {
-			extra += fmt.Sprintf("  %d eps", md.Episodes)
-		}
-		if md.AverageScore > 0 {
-			extra += fmt.Sprintf("  ★ %.1f", float64(md.AverageScore)/10)
-		}
+	var cards []card
+	for _, md := range s.results {
+		c := mediaCard(md)
 		if md.SeasonYear > 0 {
-			extra += fmt.Sprintf("  %d", md.SeasonYear)
+			c.Sub = strings.TrimPrefix(c.Sub+fmt.Sprintf(" · %d", md.SeasonYear), " · ")
 		}
-		rows = append(rows, row(s.inList && i == s.cur, md.Name()+dimStyle.Render(extra)))
+		cards = append(cards, c)
 	}
-	from, to := window(s.cur, len(rows), h-len(lines))
-	return strings.Join(append(lines, rows[from:to]...), "\n")
+	cur := s.cur
+	if !s.inList {
+		cur = -1
+	}
+	if len(cards) > 0 {
+		lines = append(lines, s.m.grid(cards, cur, w-2, h-lipgloss.Height(strings.Join(lines, "\n"))))
+	}
+	return lipgloss.NewStyle().PaddingLeft(1).Render(strings.Join(lines, "\n"))
 }
 
 func (s *search) Hints() string {
 	if !s.inList {
 		return "type to search · enter search · ↓/esc results · tab switch"
 	}
-	return "↑↓ move · enter open · w watch later · / new search · tab switch · q quit"
+	return "←→↑↓ browse · enter open · w My List · ↑ new search · tab switch · q quit"
 }

@@ -81,7 +81,7 @@ type Model struct {
 
 func New(d Deps) *Model {
 	m := &Model{d: d, want: map[string]bool{}, requested: map[string]bool{}}
-	m.roots = []screen{newHome(m), newSearch(m), newLibraryView(m)}
+	m.roots = []screen{newHome(m), newSearch(m), newMyList(m)}
 	return m
 }
 
