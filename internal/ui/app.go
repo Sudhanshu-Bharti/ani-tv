@@ -11,6 +11,7 @@ import (
 
 	"ani-tv/internal/anicli"
 	"ani-tv/internal/anilist"
+	"ani-tv/internal/img"
 	"ani-tv/internal/library"
 )
 
@@ -25,6 +26,7 @@ type Deps struct {
 	AL      *anilist.Client
 	Ani     player
 	Missing []string
+	Img     *img.Store
 }
 
 // screen is one page. Pages receive every non-key message so async results
@@ -59,7 +61,7 @@ type playDoneMsg struct {
 // popMsg closes the top pushed screen.
 type popMsg struct{}
 
-var navNames = []string{"Home", "Search", "Library"}
+var navNames = []string{"Home", "Search", "My List"}
 
 type Model struct {
 	d       Deps
@@ -69,10 +71,16 @@ type Model struct {
 	stack   []screen // pages opened on top of the current nav root
 	status  string   // last error worth showing (e.g. save failed)
 	pending screen   // "Finding…" page awaiting ani-cli results
+
+	modal     overlay
+	toast     string
+	toastSeq  int
+	want      map[string]bool // cover urls seen in the last render, not yet requested
+	requested map[string]bool
 }
 
 func New(d Deps) *Model {
-	m := &Model{d: d}
+	m := &Model{d: d, want: map[string]bool{}, requested: map[string]bool{}}
 	m.roots = []screen{newHome(m), newSearch(m), newLibraryView(m)}
 	return m
 }
@@ -131,26 +139,50 @@ func (m *Model) switchNav(i int) tea.Cmd {
 	return nil
 }
 
+// Update handles msg, then renders once to discover covers the new frame
+// needs and starts loading them (View can't return commands).
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	cmd := m.update(msg)
+	if len(m.d.Missing) > 0 || m.d.Img == nil {
+		return m, cmd
+	}
+	m.render()
+	cmds := []tea.Cmd{cmd}
+	for url := range m.want {
+		m.requested[url] = true
+		cmds = append(cmds, m.loadImg(url))
+	}
+	clear(m.want)
+	return m, tea.Batch(cmds...)
+}
+
+func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
+	case toastExpireMsg:
+		if msg.seq == m.toastSeq {
+			m.toast = ""
+		}
+		return nil
+	case imgLoadedMsg:
+		return nil // re-render picks the image up
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
-		return m, nil
+		return nil
 	case tea.KeyPressMsg:
-		return m, m.handleKey(msg)
+		return m.handleKey(msg)
 	case popMsg:
 		if len(m.stack) > 0 {
 			m.stack = m.stack[:len(m.stack)-1]
 		}
-		return m, nil
+		return nil
 	case openShowMsg:
 		s, cmd := newShow(m, msg.ID)
 		m.push(s)
-		return m, cmd
+		return cmd
 	case playMsg:
-		return m, m.startPlay(msg)
+		return m.startPlay(msg)
 	case findMsg, pickedMsg, playDoneMsg:
-		return m, m.handlePlay(msg)
+		return m.handlePlay(msg)
 	}
 	// broadcast async results to every live screen
 	var cmds []tea.Cmd
@@ -164,7 +196,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.stack[i], c = s.Update(msg)
 		cmds = append(cmds, c)
 	}
-	return m, tea.Batch(cmds...)
+	if m.modal != nil {
+		var c tea.Cmd
+		m.modal, c = m.modal.Update(msg)
+		cmds = append(cmds, c)
+	}
+	return tea.Batch(cmds...)
 }
 
 func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
@@ -177,6 +214,11 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			return tea.Quit
 		}
 		return nil
+	}
+	if m.modal != nil {
+		var cmd tea.Cmd
+		m.modal, cmd = m.modal.Update(k)
+		return cmd
 	}
 	capturing := false
 	if c, ok := m.top().(capturer); ok {
@@ -213,37 +255,41 @@ func (m *Model) View() tea.View {
 	return v
 }
 
+const minW, minH = 80, 24
+
 func (m *Model) render() string {
-	w, h := max(m.w, 40), max(m.h, 10)
+	w, h := m.w, m.h
 	if len(m.d.Missing) > 0 {
-		return setupView(m.d.Missing, w)
+		return setupView(m.d.Missing, max(w, 40))
 	}
-	var nav []string
-	for i, n := range navNames {
-		if i == m.nav {
-			nav = append(nav, navActive.Render("["+n+"]"))
-		} else {
-			nav = append(nav, navIdle.Render(" "+n+" "))
-		}
+	if w < minW || h < minH {
+		return lipgloss.Place(max(w, 1), max(h, 1), lipgloss.Center, lipgloss.Center,
+			dimStyle.Render("Make the window bigger (80×24)"))
 	}
-	left := logoStyle.Render("ani-tv") + "   " + strings.Join(nav, " ")
+	names, under := tabs(navNames, m.nav)
+	left := logoStyle.Render(" ani-tv") + "   "
 	mode := "sub"
 	if m.d.Lib.Settings.Dub {
 		mode = "dub"
 	}
-	right := dimStyle.Render(mode + " · " + m.d.Lib.Settings.Quality)
-	gap := max(1, w-lipgloss.Width(left)-lipgloss.Width(right))
-	header := left + strings.Repeat(" ", gap) + right
-	rule := dimStyle.Render(strings.Repeat("─", w))
+	right := dimStyle.Render(mode+" · "+m.d.Lib.Settings.Quality+"   ? help") + " "
+	gap := max(1, w-lipgloss.Width(left)-lipgloss.Width(names)-lipgloss.Width(right))
+	header := left + names + strings.Repeat(" ", gap) + right
+	underline := strings.Repeat(" ", lipgloss.Width(left)) + under
+	underline += dimStyle.Render(strings.Repeat("─", max(0, w-lipgloss.Width(underline))))
 
-	footer := dimStyle.Render(m.top().Hints())
-	if m.status != "" {
-		footer = errStyle.Render(m.status) + "\n" + footer
+	hints := m.top().Hints()
+	if m.modal != nil {
+		hints = m.modal.Hints()
 	}
-	bodyH := h - 4 - strings.Count(footer, "\n")
+	footer := " " + dimStyle.Render(hints)
+	if m.status != "" {
+		footer = " " + errStyle.Render(m.status) + "\n" + footer
+	}
+	bodyH := h - 3 - strings.Count(footer, "\n")
 	body := m.top().View(w, bodyH)
-	body = lipgloss.NewStyle().Height(bodyH).MaxHeight(bodyH).Render(body)
-	return strings.Join([]string{header, rule, body, rule, footer}, "\n")
+	body = lipgloss.NewStyle().Width(w).MaxWidth(w).Height(bodyH).MaxHeight(bodyH).Render(body)
+	return m.compose(strings.Join([]string{header, underline, body, footer}, "\n"), w, h)
 }
 
 // listMove applies up/down keys to a cursor over n items.

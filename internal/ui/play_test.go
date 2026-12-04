@@ -33,7 +33,8 @@ func TestPlaySavesMatchAndProgress(t *testing.T) {
 	if s := d.Lib.Shows[frierenID]; s == nil || s.LastEp != 1 || s.Total != 28 {
 		t.Fatalf("show = %+v", s)
 	}
-	mustContain(t, m, "[Home]", "Continue watching", "ep 2")
+	wantNav(t, m, 0)
+	mustContain(t, m, "Continue watching", "ep 2")
 }
 
 func TestPlayUsesSavedMatch(t *testing.T) {

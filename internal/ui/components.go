@@ -1,0 +1,146 @@
+package ui
+
+import (
+	"image/color"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"ani-tv/internal/img"
+)
+
+// Poster geometry: 14×10 art + 2 caption lines, inside a 1-cell border.
+const (
+	artW, artH = 14, 10
+	cardW      = artW + 2
+	cardH      = artH + 2 + 2
+	cardGap    = 1
+)
+
+type card struct {
+	ID         int
+	URL, Color string
+	Title, Sub string
+}
+
+// art returns the half-block render of url, or a placeholder while it loads.
+// Unrendered urls are remembered so Update can fetch them.
+func (m *Model) art(url string, cols, rows int, crop bool) string {
+	if url == "" || m.d.Img == nil {
+		return img.Placeholder(cols, rows)
+	}
+	if r, ok := m.d.Img.Render(url, cols, rows, crop); ok {
+		return r
+	}
+	if !m.requested[url] {
+		m.want[url] = true
+	}
+	return img.Placeholder(cols, rows)
+}
+
+func fit(s string, w int) string {
+	s = ansi.Truncate(s, w, "…")
+	return s + strings.Repeat(" ", max(0, w-ansi.StringWidth(s)))
+}
+
+func (m *Model) posterCard(c card, focused bool) string {
+	ac := accentFor(c.Color)
+	title := lipgloss.NewStyle().Bold(true)
+	if focused {
+		title = title.Foreground(ac)
+	}
+	body := m.art(c.URL, artW, artH, true) + "\n" +
+		title.Render(fit(c.Title, artW)) + "\n" +
+		dimStyle.Render(fit(c.Sub, artW))
+	frame := lipgloss.NewStyle().Border(lipgloss.HiddenBorder())
+	if focused {
+		frame = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ac)
+	}
+	return frame.Render(body)
+}
+
+// slots is how many cards fit across w columns.
+func slots(w int) int { return max(1, (w+cardGap)/(cardW+cardGap)) }
+
+func gridCols(w int) int { return slots(w) }
+
+func joinCards(cards []string) string {
+	var parts []string
+	for i, c := range cards {
+		if i > 0 {
+			parts = append(parts, strings.Repeat(" ", cardGap))
+		}
+		parts = append(parts, c)
+	}
+	return lipgloss.JoinHorizontal(lipgloss.Top, parts...)
+}
+
+// rowStrip is a titled horizontal shelf of posters scrolled so cur is visible.
+func (m *Model) rowStrip(title string, cards []card, cur int, focused bool, w int) string {
+	n := slots(w)
+	start := 0
+	if cur >= n {
+		start = cur - n + 1
+	}
+	end := min(len(cards), start+n)
+	left, right := dimStyle.Render("‹"), dimStyle.Render("›")
+	if start > 0 {
+		left = selStyle.Render("‹")
+	}
+	if end < len(cards) {
+		right = selStyle.Render("›")
+	}
+	head := lipgloss.NewStyle().Bold(true)
+	if focused {
+		head = head.Foreground(accent)
+	}
+	label := head.Render(title) + " "
+	rule := dimStyle.Render(strings.Repeat("─", max(0, w-lipgloss.Width(label)-4)))
+	var rendered []string
+	for i := start; i < end; i++ {
+		rendered = append(rendered, m.posterCard(cards[i], focused && i == cur))
+	}
+	return label + rule + " " + left + " " + right + "\n" + joinCards(rendered)
+}
+
+// grid lays cards out in wrapped rows, scrolled so the row holding cur is visible.
+func (m *Model) grid(cards []card, cur int, w, h int) string {
+	cols := gridCols(w)
+	rows := (len(cards) + cols - 1) / cols
+	from, to := window(cur/cols, rows, max(1, h/cardH))
+	var lines []string
+	for r := from; r < to; r++ {
+		var rendered []string
+		for i := r * cols; i < min(len(cards), (r+1)*cols); i++ {
+			rendered = append(rendered, m.posterCard(cards[i], i == cur))
+		}
+		lines = append(lines, joinCards(rendered))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func button(label string, focused bool, ac color.Color) string {
+	st := lipgloss.NewStyle().Padding(0, 1).Bold(true)
+	if focused {
+		return st.Background(ac).Foreground(lipgloss.Color("#111111")).Render(label)
+	}
+	return st.Background(surface).Foreground(ac).Render(label)
+}
+
+// tabs renders names on one line and an underline under the active one.
+func tabs(names []string, cur int) (string, string) {
+	var top, under []string
+	for i, n := range names {
+		cell := " " + n + " "
+		w := lipgloss.Width(cell)
+		if i == cur {
+			top = append(top, navActive.Render(cell))
+			under = append(under, navActive.Render(strings.Repeat("━", w)))
+		} else {
+			top = append(top, navIdle.Render(cell))
+			under = append(under, strings.Repeat(" ", w))
+		}
+	}
+	return strings.Join(top, " "), strings.Join(under, " ")
+}

@@ -57,12 +57,12 @@ func TestHomeWatchLaterToggle(t *testing.T) {
 func TestTabSwitchesNav(t *testing.T) {
 	d, _ := testDeps(t)
 	m := start(t, d)
-	mustContain(t, m, "[Home]")
+	wantNav(t, m, 0)
 	m = send(m, key("tab"))
-	mustContain(t, m, "[Search]")
+	wantNav(t, m, 1)
 	m = send(m, key("esc"))
 	m = send(m, key("3"))
-	mustContain(t, m, "[Library]")
+	wantNav(t, m, 2)
 }
 
 const frierenID = 154587
@@ -83,7 +83,8 @@ func TestSearchTypingIgnoresShortcuts(t *testing.T) {
 	m := start(t, d)
 	m = send(m, key("/"))
 	m = typeText(m, "q1")
-	mustContain(t, m, "[Search]", "q1")
+	wantNav(t, m, 1)
+	mustContain(t, m, "q1")
 }
 
 func openShow(t *testing.T, d Deps) tea.Model {

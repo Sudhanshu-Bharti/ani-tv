@@ -9,6 +9,7 @@ import (
 
 	"ani-tv/internal/anicli"
 	"ani-tv/internal/anilist"
+	"ani-tv/internal/img"
 	"ani-tv/internal/library"
 	"ani-tv/internal/ui"
 )
@@ -38,7 +39,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	d := ui.Deps{Lib: lib, AL: anilist.New(cache), Ani: drv, Missing: drv.CheckDeps()}
+	d := ui.Deps{Lib: lib, AL: anilist.New(cache), Ani: drv, Missing: drv.CheckDeps(), Img: img.NewStore(filepath.Join(cache, "img"))}
 	_, err = tea.NewProgram(ui.New(d)).Run()
 	return err
 }

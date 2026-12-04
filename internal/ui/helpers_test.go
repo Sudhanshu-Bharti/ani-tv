@@ -16,6 +16,7 @@ import (
 
 	"ani-tv/internal/anicli"
 	"ani-tv/internal/anilist"
+	"ani-tv/internal/img"
 	"ani-tv/internal/library"
 )
 
@@ -73,7 +74,7 @@ func testDeps(t *testing.T) (Deps, *fakePlayer) {
 		t.Fatal(err)
 	}
 	fp := &fakePlayer{}
-	return Deps{Lib: lib, AL: fakeAniList(t), Ani: fp}, fp
+	return Deps{Lib: lib, AL: fakeAniList(t), Ani: fp, Img: img.NewStore(t.TempDir())}, fp
 }
 
 // send feeds msg to m and synchronously runs every resulting command.
@@ -148,6 +149,18 @@ func mustContain(t *testing.T, m tea.Model, subs ...string) {
 		if !strings.Contains(v, s) {
 			t.Fatalf("view missing %q:\n%s", s, v)
 		}
+	}
+}
+
+func TestMain(m *testing.M) {
+	tick = func(time.Duration, func(time.Time) tea.Msg) tea.Cmd { return nil } // never sleep in tests
+	os.Exit(m.Run())
+}
+
+func wantNav(t *testing.T, m tea.Model, i int) {
+	t.Helper()
+	if got := m.(*Model).nav; got != i {
+		t.Fatalf("nav = %d, want %d", got, i)
 	}
 }
 
