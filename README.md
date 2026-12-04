@@ -1,6 +1,7 @@
 # ani-tv
 
-A full-screen terminal app for watching anime that feels like a streaming site.
+A full-screen terminal app for watching anime that feels like a streaming site,
+with cover art, a featured show and rows of posters.
 You browse with the keyboard instead of typing commands, there are no accounts,
 and your history stays on your machine.
 
@@ -36,18 +37,36 @@ go build .      # needs Go 1.26+
 
 | Key | Action |
 |-----|--------|
-| `Tab` / `1` `2` `3` | Home / Search / Library |
-| `↑↓` or `j k` | Move |
+| `Tab` / `1` `2` `3` | Home / Search / My List |
+| `←→↑↓` or `h j k l` | Move around rows and grids |
 | `Enter` | Play (Continue watching) or open a show |
 | `o` | Open the show page from Home |
 | `/` | Search |
-| `w` | Add to or remove from Watch later |
+| `w` | Add to or remove from My List |
 | `p` | Play the next episode (show page) |
 | `d` | Switch sub/dub for this show |
 | `r` | Re-match: use it when the wrong show plays |
-| `←→` | Pick an episode (show page) or switch tabs (Library) |
-| `Esc` | Back |
+| `J` / `K` | Scroll the synopsis (show page) |
+| `[` `]` | Switch My List tabs |
+| `s` | Settings: default sub/dub, quality |
+| `?` | All keys |
+| `Esc` | Back / close |
 | `q` | Quit |
+
+## The screens
+
+- **Home** puts the show you're on at the top, with a large cover, score, genres
+  and synopsis. Below it are rows of posters: Continue watching, My List,
+  Trending now and Popular this season.
+- **Show page** has a banner, the cover, details, a countdown to the next
+  episode for airing shows, and an episode list with titles.
+- **Search** shows results as a poster grid.
+- **My List** has Watching, Watch later, Completed and History.
+
+Covers are drawn with half-block characters (`▀`), so they work in any terminal
+that supports 24-bit colour, such as Windows Terminal, iTerm2, kitty, WezTerm or
+GNOME Terminal. On 256-colour terminals like macOS Terminal.app they still show
+up, with fewer colours. The window needs to be at least 80×24.
 
 ## How it plays the right show
 

@@ -258,5 +258,5 @@ func (s *show) episodeList(w, h int) string {
 }
 
 func (s *show) Hints() string {
-	return "↑↓ episode · enter play · p play next · w My List · d sub/dub · r re-match · J/K scroll synopsis · esc back"
+	return "esc back · ↑↓ episode · enter play · p next · w My List · d sub/dub · r re-match · J/K synopsis"
 }

@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"ani-tv/internal/anicli"
 	"ani-tv/internal/anilist"
@@ -280,7 +281,7 @@ func (m *Model) render() string {
 	if m.modal != nil {
 		hints = m.modal.Hints()
 	}
-	footer := " " + dimStyle.Render(hints)
+	footer := " " + dimStyle.Render(ansi.Truncate(hints, w-2, "…"))
 	if m.status != "" {
 		footer = " " + errStyle.Render(m.status) + "\n" + footer
 	}
