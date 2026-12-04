@@ -28,39 +28,16 @@ type pickedMsg struct {
 	mt library.Match
 }
 
-// msgScreen is a plain message page. locked pages (now playing) ignore keys
-// and block global shortcuts so mpv can't be orphaned by accident.
-// cancelable pages (finding a show) accept only esc, which cancels.
-type msgScreen struct {
-	text       string
-	locked     bool
-	cancelable bool
-}
-
-func (s *msgScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
-	if k, ok := msg.(tea.KeyPressMsg); ok && s.cancelable && k.String() == "esc" {
-		return s, func() tea.Msg { return popMsg{} }
+func (m *Model) coverOf(id int) string {
+	if s := m.d.Lib.Shows[id]; s != nil {
+		return s.Cover
 	}
-	return s, nil
+	return ""
 }
-
-func (s *msgScreen) View(w, h int) string { return "\n" + s.text }
-func (s *msgScreen) Capturing() bool      { return s.locked || s.cancelable }
-func (s *msgScreen) Hints() string {
-	switch {
-	case s.locked:
-		return "close mpv to come back · ctrl+c force quit"
-	case s.cancelable:
-		return "esc cancel"
-	}
-	return "esc back · q quit"
-}
-
-func errScreen(s string) *msgScreen { return &msgScreen{text: errStyle.Render(s)} }
 
 func (m *Model) startPlay(p playMsg) tea.Cmd {
-	m.pending = &msgScreen{cancelable: true, text: dimStyle.Render("Finding " + p.Title + " on ani-cli…")}
-	m.push(m.pending)
+	m.pending = &msgModal{title: "Finding " + p.Title, text: dimStyle.Render("Looking it up on ani-cli…  esc to cancel")}
+	m.modal = m.pending
 	if mt, ok := m.d.Lib.Matches[p.ID]; ok {
 		return m.playWith(p, mt)
 	}
@@ -86,8 +63,8 @@ func (m *Model) startPlay(p playMsg) tea.Cmd {
 func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case findMsg:
-		if m.top() != m.pending {
-			return nil // user cancelled or navigated away
+		if m.modal == nil || m.modal != m.pending {
+			return nil // user cancelled or something else took over
 		}
 		if len(msg.results) == 0 {
 			text := "No match found for " + msg.p.Title + " on ani-cli.\n" +
@@ -95,7 +72,7 @@ func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 			if msg.err != nil {
 				text += "\n\n" + msg.err.Error()
 			}
-			m.replace(errScreen(text))
+			m.modal = errModal("Can't play this yet", text)
 			return nil
 		}
 		best, sure := match.Best(msg.p.Titles, msg.results)
@@ -103,12 +80,12 @@ func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 		if sure {
 			return m.playWith(msg.p, mt)
 		}
-		m.replace(&picker{p: msg.p, query: msg.query, results: msg.results})
+		m.modal = &pickerModal{p: msg.p, query: msg.query, results: msg.results}
 	case pickedMsg:
-		return m.playWith(msg.p, msg.mt)
+		return tea.Batch(m.playWith(msg.p, msg.mt), m.notify("Matched: "+msg.mt.Title))
 	case playDoneMsg:
 		if msg.Err != nil {
-			m.replace(errScreen("Playback failed: " + msg.Err.Error()))
+			m.modal = errModal("Playback failed", "Playback failed: "+msg.Err.Error())
 			return nil
 		}
 		total := msg.p.Total
@@ -117,9 +94,8 @@ func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 		}
 		m.d.Lib.MarkWatched(msg.p.ID, msg.p.Title, total, msg.p.Ep, time.Now())
 		m.save()
-		if len(m.stack) > 0 {
-			m.stack = m.stack[:len(m.stack)-1]
-		}
+		m.modal = nil
+		return m.notify(fmt.Sprintf("Watched ep %d ✓", msg.p.Ep))
 	}
 	return nil
 }
@@ -128,8 +104,10 @@ func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 func (m *Model) playWith(p playMsg, mt library.Match) tea.Cmd {
 	m.d.Lib.Matches[p.ID] = mt
 	m.save()
-	m.replace(&msgScreen{locked: true, text: titleStyle.Render("▶ Playing "+p.Title+" — episode "+fmt.Sprint(p.Ep)) +
-		"\n\n" + dimStyle.Render("mpv opened in its own window. Close it to come back here;\nthe episode is then marked as watched.")})
+	m.modal = &msgModal{m: m, locked: true, cover: m.coverOf(p.ID),
+		title: "▶ Playing " + p.Title,
+		text: fmt.Sprintf("Episode %d\n\n", p.Ep) +
+			dimStyle.Render("mpv opened in its own window.\nClose mpv to come back — the episode is then marked as watched.")}
 	cmd := m.d.Ani.PlayCmd(mt.Query, mt.Index, p.Ep, m.dubFor(p.ID), m.d.Lib.Settings.Quality)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -157,38 +135,3 @@ func lastLine(s string) string {
 	}
 	return ""
 }
-
-// picker asks which ani-cli result is the show, when matching isn't sure.
-type picker struct {
-	p       playMsg
-	query   string
-	results []anicli.Result
-	cur     int
-}
-
-func (s *picker) Update(msg tea.Msg) (screen, tea.Cmd) {
-	k, ok := msg.(tea.KeyPressMsg)
-	if !ok {
-		return s, nil
-	}
-	s.cur = listMove(k.String(), s.cur, len(s.results))
-	if k.String() == "enter" {
-		r := s.results[s.cur]
-		mt := library.Match{Query: s.query, Index: r.Index, Title: r.Title, Episodes: r.Episodes}
-		p := s.p
-		return s, func() tea.Msg { return pickedMsg{p, mt} }
-	}
-	return s, nil
-}
-
-func (s *picker) View(w, h int) string {
-	lines := []string{"", titleStyle.Render("Which one is it?"),
-		dimStyle.Render("ani-cli found several matches for " + s.p.Title + ". Your pick is remembered."), ""}
-	from, to := window(s.cur, len(s.results), h-len(lines))
-	for i := from; i < to; i++ {
-		lines = append(lines, row(i == s.cur, s.results[i].Title))
-	}
-	return strings.Join(lines, "\n")
-}
-
-func (s *picker) Hints() string { return "↑↓ move · enter pick · esc cancel" }

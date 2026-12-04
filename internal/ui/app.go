@@ -70,7 +70,7 @@ type Model struct {
 	roots   []screen
 	stack   []screen // pages opened on top of the current nav root
 	status  string   // last error worth showing (e.g. save failed)
-	pending screen   // "Finding…" page awaiting ani-cli results
+	pending overlay  // "Finding…" dialog awaiting ani-cli results
 
 	modal     overlay
 	toast     string
@@ -121,14 +121,6 @@ func (m *Model) setTop(s screen) {
 }
 
 func (m *Model) push(s screen) { m.stack = append(m.stack, s) }
-
-// replace swaps the top pushed screen (e.g. "Finding show…" → "Now playing").
-func (m *Model) replace(s screen) {
-	if len(m.stack) > 0 {
-		m.stack = m.stack[:len(m.stack)-1]
-	}
-	m.push(s)
-}
 
 func (m *Model) switchNav(i int) tea.Cmd {
 	m.stack = nil
@@ -236,6 +228,12 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			return m.switchNav(int(ks[0] - '1'))
 		case "/":
 			return m.switchNav(1)
+		case "?":
+			m.modal = helpModal{}
+			return nil
+		case "s":
+			m.modal = &settingsModal{m: m}
+			return nil
 		case "esc":
 			if len(m.stack) > 0 {
 				m.stack = m.stack[:len(m.stack)-1]

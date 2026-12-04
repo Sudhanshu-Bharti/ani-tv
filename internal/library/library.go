@@ -189,3 +189,6 @@ func (l *Library) ToggleWatchLater(id int, title string) {
 	l.show(id, title)
 	l.WatchLater = append(l.WatchLater, id)
 }
+
+// Path is where Save writes.
+func (l *Library) Path() string { return l.path }
