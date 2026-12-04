@@ -2,10 +2,12 @@ package anilist
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -93,5 +95,61 @@ func TestGetStripsDescription(t *testing.T) {
 	m, _ := c.Get(context.Background(), 1)
 	if m.Description != "An elf\nmage Frieren" {
 		t.Fatalf("got %q", m.Description)
+	}
+}
+
+const artJSON = `{"data":{"Media":{"id":1,"title":{"romaji":"R"},"coverImage":{"large":"L","extraLarge":"XL","color":"#bbf1a1"},"bannerImage":"B","nextAiringEpisode":{"episode":5,"airingAt":1800000000},"streamingEpisodes":[{"title":"Episode 2 - It Didn't Have to Be Magic..."},{"title":"Episode 10 - X"}]}}}`
+
+func TestMediaArtFields(t *testing.T) {
+	c, _, _ := server(t, 200, artJSON)
+	m, err := c.Get(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.CoverImage.Large != "L" || m.CoverImage.ExtraLarge != "XL" || m.CoverImage.Color != "#bbf1a1" || m.BannerImage != "B" {
+		t.Fatalf("art = %+v %q", m.CoverImage, m.BannerImage)
+	}
+	if m.NextAiringEpisode == nil || m.NextAiringEpisode.Episode != 5 || m.NextAiringEpisode.AiringAt != 1800000000 {
+		t.Fatalf("next = %+v", m.NextAiringEpisode)
+	}
+	if m.EpisodeTitle(2) != "It Didn't Have to Be Magic..." || m.EpisodeTitle(1) != "" || m.EpisodeTitle(10) != "X" {
+		t.Fatalf("titles: %q %q %q", m.EpisodeTitle(2), m.EpisodeTitle(1), m.EpisodeTitle(10))
+	}
+}
+
+func TestCurrentSeason(t *testing.T) {
+	for _, c := range []struct {
+		t    time.Time
+		s    string
+		year int
+	}{
+		{time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC), "WINTER", 2027},
+		{time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC), "WINTER", 2027},
+		{time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), "SPRING", 2026},
+		{time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC), "SUMMER", 2026},
+		{time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), "FALL", 2026},
+	} {
+		if s, y := CurrentSeason(c.t); s != c.s || y != c.year {
+			t.Errorf("%v: got %s %d", c.t, s, y)
+		}
+	}
+}
+
+func TestPopularSendsSeason(t *testing.T) {
+	var body string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		w.Write([]byte(searchJSON))
+	}))
+	defer s.Close()
+	c := New(t.TempDir())
+	c.Endpoint = s.URL
+	ms, err := c.Popular(context.Background(), "WINTER", 2027)
+	if err != nil || len(ms) != 1 {
+		t.Fatalf("%v %v", ms, err)
+	}
+	if !strings.Contains(body, `"s":"WINTER"`) || !strings.Contains(body, `"y":2027`) || !strings.Contains(body, "POPULARITY_DESC") {
+		t.Fatalf("body = %s", body)
 	}
 }

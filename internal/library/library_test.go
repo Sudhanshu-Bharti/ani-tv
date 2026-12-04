@@ -115,3 +115,14 @@ func TestEnsureUsesDefaultDub(t *testing.T) {
 		t.Fatalf("got %+v", s)
 	}
 }
+
+func TestSetArt(t *testing.T) {
+	l, p := newLib(t)
+	l.SetArt(4, "http://c.jpg", "#abcdef")
+	l.SetArt(4, "", "")
+	l.Save()
+	l2, _ := Load(p)
+	if s := l2.Shows[4]; s == nil || s.Cover != "http://c.jpg" || s.Color != "#abcdef" {
+		t.Fatalf("got %+v", s)
+	}
+}

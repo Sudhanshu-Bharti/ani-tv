@@ -20,6 +20,8 @@ type Show struct {
 	LastEp    int
 	UpdatedAt time.Time
 	Dub       bool
+	Cover     string `json:",omitempty"`
+	Color     string `json:",omitempty"`
 }
 
 type Match struct {
@@ -113,6 +115,17 @@ func (l *Library) Save() error {
 		return err
 	}
 	return nil
+}
+
+// SetArt remembers cover URL and accent colour so lists render offline.
+func (l *Library) SetArt(id int, cover, color string) {
+	s := l.Ensure(id, "")
+	if cover != "" {
+		s.Cover = cover
+	}
+	if color != "" {
+		s.Color = color
+	}
 }
 
 // Ensure returns the show's entry, creating it (with the default sub/dub) if needed.

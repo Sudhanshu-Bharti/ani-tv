@@ -30,6 +30,45 @@ type Media struct {
 	Status       string   `json:"status"`
 	Season       string   `json:"season"`
 	SeasonYear   int      `json:"seasonYear"`
+	CoverImage   struct {
+		Large      string `json:"large"`
+		ExtraLarge string `json:"extraLarge"`
+		Color      string `json:"color"`
+	} `json:"coverImage"`
+	BannerImage       string `json:"bannerImage"`
+	NextAiringEpisode *struct {
+		Episode  int   `json:"episode"`
+		AiringAt int64 `json:"airingAt"`
+	} `json:"nextAiringEpisode"`
+	StreamingEpisodes []struct {
+		Title string `json:"title"`
+	} `json:"streamingEpisodes"` // only filled by Get
+}
+
+// EpisodeTitle returns the title of episode n from "Episode n - Title", or "".
+func (m Media) EpisodeTitle(n int) string {
+	prefix := fmt.Sprintf("Episode %d - ", n)
+	for _, e := range m.StreamingEpisodes {
+		if t, ok := strings.CutPrefix(e.Title, prefix); ok {
+			return t
+		}
+	}
+	return ""
+}
+
+// CurrentSeason is AniList's season for t; December belongs to next year's WINTER.
+func CurrentSeason(t time.Time) (string, int) {
+	switch m := t.Month(); {
+	case m == time.December:
+		return "WINTER", t.Year() + 1
+	case m <= time.February:
+		return "WINTER", t.Year()
+	case m <= time.May:
+		return "SPRING", t.Year()
+	case m <= time.August:
+		return "SUMMER", t.Year()
+	}
+	return "FALL", t.Year()
 }
 
 // Name is the display title: English when AniList has one, else romaji.
@@ -54,7 +93,7 @@ func New(cacheDir string) *Client {
 	}
 }
 
-const fields = `id title{romaji english} description episodes averageScore genres status season seasonYear`
+const fields = `id title{romaji english} description episodes averageScore genres status season seasonYear coverImage{large extraLarge color} bannerImage nextAiringEpisode{episode airingAt}`
 
 const (
 	ttlList = 6 * time.Hour
@@ -71,8 +110,13 @@ func (c *Client) Search(ctx context.Context, s string) ([]Media, error) {
 	return c.page(ctx, q, map[string]any{"q": s})
 }
 
+func (c *Client) Popular(ctx context.Context, season string, year int) ([]Media, error) {
+	q := `query($s:MediaSeason,$y:Int){Page(perPage:20){media(type:ANIME,season:$s,seasonYear:$y,sort:POPULARITY_DESC,isAdult:false){` + fields + `}}}`
+	return c.page(ctx, q, map[string]any{"s": season, "y": year})
+}
+
 func (c *Client) Get(ctx context.Context, id int) (Media, error) {
-	q := `query($id:Int){Media(id:$id,type:ANIME){` + fields + `}}`
+	q := `query($id:Int){Media(id:$id,type:ANIME){` + fields + ` streamingEpisodes{title}}}`
 	var out struct {
 		Data struct{ Media Media } `json:"data"`
 	}
