@@ -123,8 +123,12 @@ func (helpModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
 
 func (helpModal) View(w, h int) string {
 	lines := []string{titleStyle.Render("How to use ani-tv")}
+	compact := h < 27 // group headings don't fit on short windows
+	if compact {
+		lines = append(lines, "")
+	}
 	for _, k := range helpKeys {
-		if k.group != "" {
+		if k.group != "" && !compact {
 			lines = append(lines, "", lipgloss.NewStyle().Bold(true).Render(k.group))
 		}
 		lines = append(lines, selStyle.Render(fmt.Sprintf("  %-12s", k.keys))+"  "+k.what)

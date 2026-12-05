@@ -410,6 +410,9 @@ func (m *Model) render() string {
 		x += cw + 1
 	}
 	right := dimStyle.Render(audioName(m.d.Lib.Settings.Dub)+" · "+m.d.Lib.Settings.Quality+" quality") + "  " + keycaps("? help", 20) + " "
+	if lipgloss.Width(left)+lipgloss.Width(names)+lipgloss.Width(right) >= w {
+		right = keycaps("? help", 20) + " " // narrow window: the audio/quality status goes first
+	}
 	gap := max(1, w-lipgloss.Width(left)-lipgloss.Width(names)-lipgloss.Width(right))
 	header := left + names + strings.Repeat(" ", gap) + right
 	underline := rule(w)

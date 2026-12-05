@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"image/color"
 	"strconv"
 	"strings"
@@ -44,8 +45,16 @@ func setTheme(high bool) {
 	pillActive = lipgloss.NewStyle().Bold(true).Underline(true).Foreground(lipgloss.Color("#111111")).Background(accent)
 }
 
+// gradients memoises gradient: blending per cell is costly and the header
+// rule is drawn every frame. Keys include the colours, so theme changes miss.
+var gradients = map[string]string{}
+
 // gradient colours each cell of s along the given stops.
 func gradient(s string, stops ...color.Color) string {
+	k := fmt.Sprint(s, stops)
+	if g, ok := gradients[k]; ok {
+		return g
+	}
 	rs := []rune(s)
 	if len(rs) < 2 {
 		return lipgloss.NewStyle().Foreground(stops[0]).Render(s)
@@ -54,7 +63,8 @@ func gradient(s string, stops ...color.Color) string {
 	for i, c := range lipgloss.Blend1D(len(rs), stops...) {
 		b.WriteString(lipgloss.NewStyle().Bold(true).Foreground(c).Render(string(rs[i])))
 	}
-	return b.String()
+	gradients[k] = b.String()
+	return gradients[k]
 }
 
 // rule is a w-wide divider fading from the accent into the background.

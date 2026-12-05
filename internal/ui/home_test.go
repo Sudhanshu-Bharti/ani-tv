@@ -73,3 +73,15 @@ func TestHomeOffline(t *testing.T) {
 	m := start(t, d)
 	mustContain(t, m, "offline — your lists still work")
 }
+
+// AniList answering with another id must not make Home ask again forever.
+func TestHeroFetchAnsweredUnderOtherIDStops(t *testing.T) {
+	d, _ := testDeps(t)
+	m := New(d)
+	h := m.roots[0].(*home)
+	h.fetching[42] = true
+	h.Update(homeMediaMsg{id: 42, media: anilist.Media{ID: 99}})
+	if _, known := h.media[42]; !known {
+		t.Fatal("details not stored under the requested id")
+	}
+}

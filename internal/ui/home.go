@@ -169,6 +169,7 @@ func (h *home) Update(msg tea.Msg) (screen, tea.Cmd) {
 			h.failed[msg.id] = true // offline or unknown: stop asking, stop spinning
 		} else {
 			h.remember([]anilist.Media{msg.media})
+			h.media[msg.id] = msg.media // under the id we asked for, or it's never "known" and we'd ask forever
 		}
 	case tea.KeyPressMsg:
 		return h, h.key(msg.String())
