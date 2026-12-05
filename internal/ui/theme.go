@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 
+	"charm.land/bubbles/v2/help"
+	bkey "charm.land/bubbles/v2/key"
 	"charm.land/lipgloss/v2"
 )
 
@@ -15,19 +17,32 @@ var (
 	surface = lipgloss.Color("#2A2A35")
 	violet  = lipgloss.Color("#8B5CF6")
 	gold    = lipgloss.Color("#F5C451")
+	ink     = lipgloss.Color("#E8E8F0") // default text
+	page    = lipgloss.Color("#14141C") // background ani-tv paints, so light-themed terminals look right
 
-	logoStyle    = lipgloss.NewStyle().Bold(true).Foreground(accent)
-	navActive    = lipgloss.NewStyle().Bold(true).Foreground(accent)
-	navIdle      = lipgloss.NewStyle().Foreground(muted)
-	sectionStyle = lipgloss.NewStyle().Bold(true).MarginTop(1)
-	selStyle     = lipgloss.NewStyle().Bold(true).Foreground(accent)
-	dimStyle     = lipgloss.NewStyle().Foreground(muted)
-	doneStyle    = lipgloss.NewStyle().Foreground(success)
-	titleStyle   = lipgloss.NewStyle().Bold(true).Foreground(accent)
-	errStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF6B6B"))
-	keyStyle     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#E8E8F0")).Background(surface).Padding(0, 1)
-	pillActive   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#111111")).Background(accent)
+	logoStyle, selStyle, dimStyle, doneStyle, titleStyle, errStyle, keyStyle, pillActive, navIdle lipgloss.Style
 )
+
+func init() { setTheme(false) }
+
+// setTheme picks the palette; high contrast brightens secondary text and
+// surfaces for people who find dim grey hard to read.
+func setTheme(high bool) {
+	muted, surface = lipgloss.Color("#7D7D8A"), lipgloss.Color("#2A2A35")
+	if high {
+		muted, surface = lipgloss.Color("#C8C8D4"), lipgloss.Color("#3A3A4A")
+	}
+	logoStyle = lipgloss.NewStyle().Bold(true).Foreground(accent)
+	navIdle = lipgloss.NewStyle().Foreground(muted)
+	selStyle = lipgloss.NewStyle().Bold(true).Foreground(accent)
+	dimStyle = lipgloss.NewStyle().Foreground(muted)
+	doneStyle = lipgloss.NewStyle().Foreground(success)
+	titleStyle = lipgloss.NewStyle().Bold(true).Foreground(accent)
+	errStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF6B6B"))
+	keyStyle = lipgloss.NewStyle().Bold(true).Foreground(ink).Background(surface)
+	// underline keeps the active tab visible when colours are off (NO_COLOR)
+	pillActive = lipgloss.NewStyle().Bold(true).Underline(true).Foreground(lipgloss.Color("#111111")).Background(accent)
+}
 
 // gradient colours each cell of s along the given stops.
 func gradient(s string, stops ...color.Color) string {
@@ -50,18 +65,21 @@ func rule(w int) string {
 	return gradient(strings.Repeat("─", w), accent, violet, surface)
 }
 
-// keycaps styles hints like "enter play · q quit": keys as caps, labels dim.
-func keycaps(hints string) string {
-	var out []string
+// keycaps renders hints like "enter play · q quit" with the Bubbles help
+// component: keys as caps, labels dim, and when w is too narrow it drops
+// whole hints from the end (least important last) instead of cutting words.
+func keycaps(hints string, w int) string {
+	var bs []bkey.Binding
 	for _, seg := range strings.Split(hints, " · ") {
 		k, label, _ := strings.Cut(seg, " ")
-		s := keyStyle.Render(k)
-		if label != "" {
-			s += dimStyle.Render(label) // the cap's padding is the space
-		}
-		out = append(out, s)
+		bs = append(bs, bkey.NewBinding(bkey.WithKeys(k), bkey.WithHelp(k, label)))
 	}
-	return strings.Join(out, "  ")
+	h := help.New()
+	h.ShortSeparator = "   "
+	h.Styles.ShortKey, h.Styles.ShortDesc = keyStyle, dimStyle
+	h.Styles.ShortSeparator, h.Styles.Ellipsis = dimStyle, dimStyle
+	h.SetWidth(w)
+	return h.ShortHelpView(bs)
 }
 
 // row renders one selectable line with a ▸ marker when focused.

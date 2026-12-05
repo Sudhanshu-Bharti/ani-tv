@@ -5,6 +5,8 @@ import (
 	"image/color"
 	"strings"
 
+	"charm.land/bubbles/v2/progress"
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -23,6 +25,18 @@ type card struct {
 	ID         int
 	URL, Color string
 	Title, Sub string
+	Pct        float64 // watched share; > 0 draws a progress bar in the caption
+}
+
+// progressBar is a thin watched-progress bar (Bubbles progress, static).
+func progressBar(w int, pct float64) string {
+	if w < 2 {
+		return ""
+	}
+	p := progress.New(progress.WithWidth(w), progress.WithoutPercentage(),
+		progress.WithColors(accent, violet), progress.WithFillCharacters('━', '─'))
+	p.EmptyColor = surface
+	return p.ViewAs(min(1, pct))
 }
 
 // art returns the half-block render of url, or a placeholder while it loads.
@@ -66,9 +80,14 @@ func (m *Model) posterCard(c card, focused bool) string {
 	for _, l := range strings.Split(m.art(c.URL, artW, artH, true), "\n") {
 		lines = append(lines, " "+l+" ")
 	}
+	sub := dimStyle.Render(fit(c.Sub, artW))
+	if c.Pct > 0 { // caption lines hold no art, so this redraws safely next to Sixel covers
+		label := ansi.Truncate(c.Sub, artW-4, "")
+		sub = progressBar(artW-lipgloss.Width(label)-1, c.Pct) + " " + dimStyle.Render(label)
+	}
 	lines = append(lines,
 		" "+title.Render(fit(c.Title, artW))+" ",
-		" "+dimStyle.Render(fit(c.Sub, artW))+" ",
+		" "+sub+" ",
 		bottom)
 	return strings.Join(lines, "\n")
 }
@@ -90,7 +109,8 @@ func joinCards(cards []string) string {
 }
 
 // rowStrip is a titled horizontal shelf of posters scrolled so cur is visible.
-func (m *Model) rowStrip(title string, cards []card, cur int, focused bool, w int) string {
+// Its top-left sits at screen-body cell (ox, oy); clicking card i runs onClick(i).
+func (m *Model) rowStrip(title string, cards []card, cur int, focused bool, w, ox, oy int, onClick func(int) tea.Cmd) string {
 	n := slots(w)
 	start := 0
 	if cur >= n {
@@ -113,12 +133,14 @@ func (m *Model) rowStrip(title string, cards []card, cur int, focused bool, w in
 	var rendered []string
 	for i := start; i < end; i++ {
 		rendered = append(rendered, m.posterCard(cards[i], focused && i == cur))
+		m.zone(ox+(i-start)*(cardW+cardGap), oy+1, cardW, cardH, func() tea.Cmd { return onClick(i) })
 	}
 	return label + line + " " + left + " " + right + "\n" + joinCards(rendered)
 }
 
 // grid lays cards out in wrapped rows, scrolled so the row holding cur is visible.
-func (m *Model) grid(cards []card, cur int, w, h int) string {
+// Its top-left sits at screen-body cell (ox, oy); clicking card i runs onClick(i).
+func (m *Model) grid(cards []card, cur int, w, h, ox, oy int, onClick func(int) tea.Cmd) string {
 	cols := gridCols(w)
 	rows := (len(cards) + cols - 1) / cols
 	from, to := window(cur/cols, rows, max(1, h/cardH))
@@ -127,6 +149,7 @@ func (m *Model) grid(cards []card, cur int, w, h int) string {
 		var rendered []string
 		for i := r * cols; i < min(len(cards), (r+1)*cols); i++ {
 			rendered = append(rendered, m.posterCard(cards[i], i == cur))
+			m.zone(ox+(i-r*cols)*(cardW+cardGap), oy+(r-from)*cardH, cardW, cardH, func() tea.Cmd { return onClick(i) })
 		}
 		lines = append(lines, joinCards(rendered))
 	}
@@ -149,7 +172,7 @@ func tabs(names []string, cur int) (string, string) {
 		w := lipgloss.Width(cell)
 		if i == cur {
 			top = append(top, pillActive.Render(cell))
-			under = append(under, navActive.Render(strings.Repeat("━", w)))
+			under = append(under, selStyle.Render(strings.Repeat("━", w)))
 		} else {
 			top = append(top, navIdle.Render(cell))
 			under = append(under, strings.Repeat(" ", w))

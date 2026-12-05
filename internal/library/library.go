@@ -39,8 +39,10 @@ type HistoryEntry struct {
 }
 
 type Settings struct {
-	Dub     bool
-	Quality string
+	Dub          bool
+	Quality      string
+	HighContrast bool
+	Welcomed     bool // first-run welcome was shown
 }
 
 type Library struct {

@@ -5,12 +5,14 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
+	"time"
 
+	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/ansi"
 
 	"ani-tv/internal/anicli"
 	"ani-tv/internal/anilist"
@@ -76,6 +78,11 @@ type Model struct {
 	pending overlay  // "Finding…" dialog awaiting ani-cli results
 
 	modal     overlay
+	modalBox  [4]int // x, y, w, h of the open dialog, for clicks
+	hits      []hit  // clickable areas of the last rendered frame
+	spin      spinner.Model
+	spinning  bool
+	copied    bool // setup screen: install command copied
 	toast     string
 	toastSeq  int
 	want      map[string]bool // cover urls seen in the last render, not yet requested
@@ -84,7 +91,12 @@ type Model struct {
 }
 
 func New(d Deps) *Model {
-	m := &Model{d: d, want: map[string]bool{}, requested: map[string]bool{}, gfx: newGraphics(os.Getenv)}
+	m := &Model{d: d, want: map[string]bool{}, requested: map[string]bool{}, gfx: newGraphics(os.Getenv),
+		spin: spinner.New(spinner.WithSpinner(spinner.MiniDot))}
+	setTheme(d.Lib != nil && d.Lib.Settings.HighContrast)
+	if d.Lib != nil && !d.Lib.Settings.Welcomed && len(d.Missing) == 0 {
+		m.modal = &welcomeModal{m: m}
+	}
 	m.gfx.ready = func(url string) bool {
 		if d.Img == nil {
 			return false
@@ -156,11 +168,100 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, m.loadImg(url))
 	}
 	clear(m.want)
+	if !m.spinning && m.busy() {
+		m.spinning = true
+		cmds = append(cmds, spinTick())
+	}
 	return m, tea.Batch(cmds...)
+}
+
+// hit is a clickable area: x, y, w, h in screen cells.
+type hit struct {
+	x, y, w, h int
+	do         func() tea.Cmd
+}
+
+// zone registers a clickable area for the frame being rendered.
+func (m *Model) zone(x, y, w, h int, do func() tea.Cmd) {
+	m.hits = append(m.hits, hit{x, y, w, h, do})
+}
+
+type spinMsg struct{}
+
+func spinTick() tea.Cmd {
+	return tick(100*time.Millisecond, func(time.Time) tea.Msg { return spinMsg{} })
+}
+
+// busier is a screen that is waiting on the network.
+type busier interface{ Busy() bool }
+
+// busy reports whether anything on screen is loading, which drives the spinner.
+func (m *Model) busy() bool {
+	if m.modal != nil && m.modal == m.pending {
+		return true // finding the show on ani-cli
+	}
+	b, ok := m.top().(busier)
+	return ok && b.Busy()
+}
+
+func spinView(m *Model) string { return selStyle.Render(m.spin.View()) }
+
+var (
+	keyUp, keyDown    = tea.KeyPressMsg{Code: tea.KeyUp}, tea.KeyPressMsg{Code: tea.KeyDown}
+	keyLeft, keyRight = tea.KeyPressMsg{Code: tea.KeyLeft}, tea.KeyPressMsg{Code: tea.KeyRight}
+	keyEnter, keyEsc  = tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEscape}
+)
+
+// press runs a key as if typed; mouse actions reuse the keyboard paths.
+func (m *Model) press(k tea.KeyPressMsg) tea.Cmd { return m.handleKey(k) }
+
+func (m *Model) click(mo tea.Mouse) tea.Cmd {
+	if mo.Button != tea.MouseLeft {
+		return nil
+	}
+	if m.modal != nil {
+		b := m.modalBox
+		if mo.X < b[0] || mo.X >= b[0]+b[2] || mo.Y < b[1] || mo.Y >= b[1]+b[3] {
+			return m.press(keyEsc) // click outside a dialog closes it (unless it's locked)
+		}
+		return nil
+	}
+	for i := len(m.hits) - 1; i >= 0; i-- {
+		h := m.hits[i]
+		if mo.X >= h.x && mo.X < h.x+h.w && mo.Y >= h.y && mo.Y < h.y+h.h {
+			return h.do()
+		}
+	}
+	return nil
+}
+
+func (m *Model) wheel(mo tea.Mouse) tea.Cmd {
+	switch {
+	case mo.Button == tea.MouseWheelLeft || (mo.Button == tea.MouseWheelUp && mo.Mod.Contains(tea.ModShift)):
+		return m.press(keyLeft)
+	case mo.Button == tea.MouseWheelRight || (mo.Button == tea.MouseWheelDown && mo.Mod.Contains(tea.ModShift)):
+		return m.press(keyRight)
+	case mo.Button == tea.MouseWheelUp:
+		return m.press(keyUp)
+	case mo.Button == tea.MouseWheelDown:
+		return m.press(keyDown)
+	}
+	return nil
 }
 
 func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
+	case tea.MouseClickMsg:
+		return m.click(tea.Mouse(msg))
+	case tea.MouseWheelMsg:
+		return m.wheel(tea.Mouse(msg))
+	case spinMsg:
+		if !m.busy() {
+			m.spinning = false
+			return nil
+		}
+		m.spin, _ = m.spin.Update(m.spin.Tick())
+		return spinTick()
 	case toastExpireMsg:
 		if msg.seq == m.toastSeq {
 			m.toast = ""
@@ -220,8 +321,14 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		return tea.Quit
 	}
 	if len(m.d.Missing) > 0 {
-		if ks == "q" || ks == "esc" {
+		switch ks {
+		case "q", "esc":
 			return tea.Quit
+		case "c":
+			if c := installCmd(runtime.GOOS); c != "" {
+				m.copied = true
+				return tea.SetClipboard(c)
+			}
 		}
 		return nil
 	}
@@ -271,6 +378,13 @@ func (m *Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
 	v.WindowTitle = "ani-tv"
+	v.MouseMode = tea.MouseModeCellMotion // clicks and wheel, no hover traffic
+	if os.Getenv("NO_COLOR") == "" {
+		v.BackgroundColor, v.ForegroundColor = page, ink
+	}
+	if m.busy() { // Windows Terminal and others show this on the tab
+		v.ProgressBar = tea.NewProgressBar(tea.ProgressBarIndeterminate, 0)
+	}
 	return v
 }
 
@@ -278,9 +392,10 @@ const minW, minH = 80, 24
 
 func (m *Model) render() string {
 	m.gfx.order = m.gfx.order[:0]
+	m.hits = m.hits[:0]
 	w, h := m.w, m.h
 	if len(m.d.Missing) > 0 {
-		return setupView(m.d.Missing, max(w, 40))
+		return setupView(m.d.Missing, max(w, 40), m.copied)
 	}
 	if w < minW || h < minH {
 		return lipgloss.Place(max(w, 1), max(h, 1), lipgloss.Center, lipgloss.Center,
@@ -288,11 +403,13 @@ func (m *Model) render() string {
 	}
 	names, _ := tabs(navNames, m.nav)
 	left := " " + gradient("✦ ani-tv", accent, violet) + "   "
-	mode := "sub"
-	if m.d.Lib.Settings.Dub {
-		mode = "dub"
+	x := lipgloss.Width(left)
+	for i, n := range navNames {
+		cw := lipgloss.Width(n) + 2
+		m.zone(x, 0, cw, 2, func() tea.Cmd { return m.switchNav(i) })
+		x += cw + 1
 	}
-	right := dimStyle.Render(mode+" · "+m.d.Lib.Settings.Quality) + "  " + keycaps("? help") + " "
+	right := dimStyle.Render(audioName(m.d.Lib.Settings.Dub)+" · "+m.d.Lib.Settings.Quality+" quality") + "  " + keycaps("? help", 20) + " "
 	gap := max(1, w-lipgloss.Width(left)-lipgloss.Width(names)-lipgloss.Width(right))
 	header := left + names + strings.Repeat(" ", gap) + right
 	underline := rule(w)
@@ -301,12 +418,16 @@ func (m *Model) render() string {
 	if m.modal != nil {
 		hints = m.modal.Hints()
 	}
-	footer := " " + ansi.Truncate(keycaps(hints), w-2, "…")
+	footer := " " + keycaps(hints, w-2)
 	if m.status != "" {
 		footer = " " + errStyle.Render(m.status) + "\n" + footer
 	}
 	bodyH := h - 3 - strings.Count(footer, "\n")
+	first := len(m.hits)
 	body := m.top().View(w, bodyH)
+	for i := first; i < len(m.hits); i++ {
+		m.hits[i].y += 2 // screens register zones relative to the body, which starts under the header
+	}
 	body = lipgloss.NewStyle().Width(w).MaxWidth(w).Height(bodyH).MaxHeight(bodyH).Render(body)
 	return m.compose(strings.Join([]string{header, underline, body, footer}, "\n"), w, h)
 }

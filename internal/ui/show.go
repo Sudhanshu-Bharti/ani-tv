@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,7 +29,14 @@ type show struct {
 	err    error
 	cur    int // focused episode index (0-based)
 	desc   viewport.Model
+	going  bool   // typing an episode number after g
+	jump   string // the digits typed so far
 }
+
+func (s *show) Busy() bool { return !s.loaded && s.err == nil }
+
+// Capturing: while typing an episode number, digits mustn't switch tabs.
+func (s *show) Capturing() bool { return s.going }
 
 func newShow(m *Model, id int) (screen, tea.Cmd) {
 	s := &show{m: m, id: id, desc: viewport.New()}
@@ -94,7 +102,29 @@ func (s *show) Update(msg tea.Msg) (screen, tea.Cmd) {
 	case tea.KeyPressMsg:
 		lib := s.m.d.Lib
 		n := s.episodes()
+		if s.going {
+			switch ks := msg.String(); {
+			case len(ks) == 1 && ks[0] >= '0' && ks[0] <= '9' && len(s.jump) < 5:
+				s.jump += ks
+			case ks == "backspace" && s.jump != "":
+				s.jump = s.jump[:len(s.jump)-1]
+			case ks == "enter":
+				if ep, err := strconv.Atoi(s.jump); err == nil && ep > 0 {
+					s.cur = min(n, ep) - 1
+				}
+				s.going, s.jump = false, ""
+			case ks == "esc":
+				s.going, s.jump = false, ""
+			}
+			return s, nil
+		}
 		switch msg.String() {
+		case "g":
+			s.going, s.jump = true, ""
+		case "home":
+			s.cur = 0
+		case "end":
+			s.cur = n - 1
 		case "up", "k":
 			s.cur = max(0, s.cur-1)
 		case "down", "j":
@@ -123,14 +153,11 @@ func (s *show) Update(msg tea.Msg) (screen, tea.Cmd) {
 			lib.Ensure(s.id, s.title()).Dub = !s.m.dubFor(s.id)
 			delete(lib.Matches, s.id) // sub and dub search results differ
 			s.m.save()
-			if s.m.dubFor(s.id) {
-				return s, s.m.notify("Switched to dub")
-			}
-			return s, s.m.notify("Switched to sub")
+			return s, s.m.notify("Now: " + audioName(s.m.dubFor(s.id)))
 		case "r":
 			delete(lib.Matches, s.id)
 			s.m.save()
-			return s, s.m.notify("Will re-match on next play")
+			return s, s.m.notify("Okay: you'll pick the right show next time you press play")
 		}
 	}
 	return s, nil
@@ -150,7 +177,7 @@ func (s *show) View(w, h int) string {
 		return errStyle.Render("\n  Could not load show: " + s.err.Error())
 	}
 	if !s.loaded {
-		return dimStyle.Render("\n  Loading…")
+		return "\n  " + spinView(s.m) + dimStyle.Render(" Loading…")
 	}
 	md, lib := s.media, s.m.d.Lib
 	ac := accentFor(md.CoverImage.Color)
@@ -183,11 +210,7 @@ func (s *show) View(w, h int) string {
 	if md.Episodes > 0 {
 		meta = append(meta, fmt.Sprintf("%d eps", md.Episodes))
 	}
-	mode := "sub"
-	if s.m.dubFor(s.id) {
-		mode = "dub"
-	}
-	meta = append(meta, mode)
+	meta = append(meta, audioName(s.m.dubFor(s.id)))
 	info = append(info, fit(strings.Join(meta, "  ·  "), textW))
 	if na := md.NextAiringEpisode; na != nil && na.AiringAt > time.Now().Unix() {
 		info = append(info, lipgloss.NewStyle().Foreground(ac).Render(
@@ -199,22 +222,56 @@ func (s *show) View(w, h int) string {
 	if lib.InWatchLater(s.id) {
 		list = "✓ In My List  w"
 	}
-	buttons := button(fmt.Sprintf("▶ Play ep %d  p", s.next()), true, ac) + " " +
-		button(list, false, ac) + " " + button("Sub/Dub  d", false, ac) + " " + button("Re-match  r", false, ac)
+	other := "English dub  d"
+	if s.m.dubFor(s.id) {
+		other = "Japanese audio  d"
+	}
+	btns := []struct {
+		label string
+		key   string
+	}{{fmt.Sprintf("▶ Play ep %d  p", s.next()), "p"}, {list, "w"}, {other, "d"}, {"Wrong show?  r", "r"}}
+	var rendered []string
+	for i, b := range btns {
+		rendered = append(rendered, button(b.label, i == 0, ac))
+	}
+	buttons := strings.Join(rendered, " ")
 
 	descH := max(2, coverH-len(info)-2)
 	s.desc.SetWidth(textW)
 	s.desc.SetHeight(descH)
 	s.desc.SetContent(lipgloss.NewStyle().Width(textW).Render(md.Description))
-	info = append(info, s.desc.View(), "", buttons)
+	info = append(info, s.desc.View(), "")
+	by := lipgloss.Height(strings.Join(info, "\n")) // buttons line, below the banner if any
+	if len(top) > 0 {
+		by += lipgloss.Height(strings.Join(top, "\n"))
+	}
+	bx := 1 + coverW + 3
+	for i, b := range btns {
+		k := tea.KeyPressMsg{Code: rune(b.key[0]), Text: b.key}
+		s.m.zone(bx, by, lipgloss.Width(rendered[i]), 1, func() tea.Cmd { return s.m.press(k) })
+		bx += lipgloss.Width(rendered[i]) + 1
+	}
+	info = append(info, buttons)
 	right := strings.Join(info, "\n")
 	top = append(top, lipgloss.JoinHorizontal(lipgloss.Top, cover, "   ", right))
 
 	head := strings.Join(top, "\n")
 	listH := max(3, h-lipgloss.Height(head)-2)
-	top = append(top, "", lipgloss.NewStyle().Bold(true).Render("Episodes")+
-		dimStyle.Render(fmt.Sprintf("  %d watched · next %d", s.watchedCount(), s.next())))
-	top = append(top, s.episodeList(w, listH-1))
+	n := s.episodes()
+	header := lipgloss.NewStyle().Bold(true).Render("Episodes") + "  "
+	if md.Episodes > 0 {
+		header += progressBar(16, float64(s.watchedCount())/float64(md.Episodes)) + " "
+	}
+	header += dimStyle.Render(fmt.Sprintf("%d of %d watched · next %d", s.watchedCount(), n, s.next()))
+	if s.going {
+		header += "   " + keyStyle.Render("Go to episode: "+s.jump+"▌")
+	} else if n > listH-1 {
+		from, to := window(s.cur, n, listH-1)
+		header += dimStyle.Render(fmt.Sprintf("   showing %d–%d · g go to episode", from+1, to))
+	}
+	top = append(top, "", header)
+	listY := lipgloss.Height(strings.Join(top, "\n"))
+	top = append(top, s.episodeList(w, listH-1, listY))
 	return lipgloss.NewStyle().PaddingLeft(1).Render(strings.Join(top, "\n"))
 }
 
@@ -225,7 +282,7 @@ func (s *show) watchedCount() int {
 	return 0
 }
 
-func (s *show) episodeList(w, h int) string {
+func (s *show) episodeList(w, h, oy int) string {
 	n := s.episodes()
 	s.cur = max(0, min(s.cur, n-1))
 	var watched []int
@@ -253,10 +310,17 @@ func (s *show) episodeList(w, h int) string {
 			line = selStyle.Reverse(true).Render(line)
 		}
 		lines = append(lines, mark+line)
+		s.m.zone(1, oy+i-from, w, 1, func() tea.Cmd {
+			s.cur = i
+			return s.play(i + 1)
+		})
 	}
 	return strings.Join(lines, "\n")
 }
 
 func (s *show) Hints() string {
-	return "esc back · ↑↓ episode · enter play · p next · w My List · d sub/dub · r re-match · J/K synopsis"
+	if s.going {
+		return "type a number · enter go · esc cancel"
+	}
+	return "esc back · ↑↓ episode · enter play · p next · g go to ep · w My List · d audio · r wrong show · J/K summary"
 }

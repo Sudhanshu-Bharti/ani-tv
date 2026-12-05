@@ -62,11 +62,11 @@ func manyCards(n int) []card {
 
 func TestRowStripScrolls(t *testing.T) {
 	m := testModel(t)
-	out := m.rowStrip("Trending now", manyCards(20), 0, true, 100)
+	out := m.rowStrip("Trending now", manyCards(20), 0, true, 100, 0, 0, nil)
 	if !strings.Contains(out, "ShowE") || strings.Contains(out, "ShowF") || !strings.Contains(out, "›") {
 		t.Fatalf("expected 5 cards (A–E):\n%s", out)
 	}
-	out = m.rowStrip("Trending now", manyCards(20), 12, true, 100)
+	out = m.rowStrip("Trending now", manyCards(20), 12, true, 100, 0, 0, nil)
 	if !strings.Contains(out, "ShowM") || strings.Contains(out, "ShowA") {
 		t.Fatalf("focused card 12 (M) not in view:\n%s", out)
 	}
@@ -132,8 +132,11 @@ func TestToastShows(t *testing.T) {
 	mustContain(t, m, "Added to My List")
 }
 
-func TestKeycaps(t *testing.T) {
-	if got := ansi.Strip(keycaps("esc back · q quit")); got != " esc back   q quit" {
+func TestKeycapsDropsWholeHintsWhenNarrow(t *testing.T) {
+	if got := ansi.Strip(keycaps("esc back · q quit", 80)); got != "esc back   q quit" {
 		t.Fatalf("got %q", got)
+	}
+	if got := ansi.Strip(keycaps("esc back · q quit · w My List", 12)); strings.Contains(got, "quit") || !strings.HasPrefix(got, "esc back") {
+		t.Fatalf("narrow: %q", got)
 	}
 }

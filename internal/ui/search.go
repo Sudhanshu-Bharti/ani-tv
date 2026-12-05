@@ -42,6 +42,8 @@ func newSearch(m *Model) *search {
 
 func (s *search) Capturing() bool { return !s.inList }
 
+func (s *search) Busy() bool { return s.loading }
+
 func (s *search) focus() tea.Cmd {
 	s.inList = false
 	return s.in.Focus()
@@ -116,10 +118,12 @@ func (s *search) View(w, h int) string {
 	} else {
 		box = box.BorderForeground(accent)
 	}
-	lines := []string{box.Render(s.in.View()), ""}
+	boxed := box.Render(s.in.View())
+	s.m.zone(1, 0, lipgloss.Width(boxed), lipgloss.Height(boxed), s.focus)
+	lines := []string{boxed, ""}
 	switch {
 	case s.loading:
-		lines = append(lines, dimStyle.Render("Searching…"))
+		lines = append(lines, spinView(s.m)+dimStyle.Render(" Searching…"))
 	case s.err != nil:
 		lines = append(lines, errStyle.Render("Search failed: "+s.err.Error()))
 	case s.q != "" && len(s.results) == 0:
@@ -140,14 +144,20 @@ func (s *search) View(w, h int) string {
 		cur = -1
 	}
 	if len(cards) > 0 {
-		lines = append(lines, s.m.grid(cards, cur, w-2, h-lipgloss.Height(strings.Join(lines, "\n"))))
+		top := lipgloss.Height(strings.Join(lines, "\n"))
+		lines = append(lines, s.m.grid(cards, cur, w-2, h-top, 1, top, func(i int) tea.Cmd {
+			s.cur, s.inList = i, true
+			s.in.Blur()
+			id := s.results[i].ID
+			return func() tea.Msg { return openShowMsg{id} }
+		}))
 	}
 	return lipgloss.NewStyle().PaddingLeft(1).Render(strings.Join(lines, "\n"))
 }
 
 func (s *search) Hints() string {
 	if !s.inList {
-		return "type to search · enter search · ↓/esc results · tab switch"
+		return "type a show's name · enter search · ↓ results · tab switch page"
 	}
-	return "←→↑↓ browse · enter open · w My List · ↑ new search · tab switch · q quit"
+	return "←→↑↓ move · enter details · w My List · ↑ new search · tab switch page · q quit"
 }

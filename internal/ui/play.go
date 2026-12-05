@@ -36,7 +36,8 @@ func (m *Model) coverOf(id int) string {
 }
 
 func (m *Model) startPlay(p playMsg) tea.Cmd {
-	m.pending = &msgModal{title: "Finding " + p.Title, text: dimStyle.Render("Looking it up on ani-cli…  esc to cancel")}
+	m.pending = &msgModal{m: m, spin: true, title: "Finding " + p.Title,
+		text: fmt.Sprintf("Episode %d\n\n", p.Ep) + dimStyle.Render("Looking for a stream. This can take a few seconds.\nesc to cancel")}
 	m.modal = m.pending
 	if mt, ok := m.d.Lib.Matches[p.ID]; ok {
 		return m.playWith(p, mt)
@@ -67,8 +68,8 @@ func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 			return nil // user cancelled or something else took over
 		}
 		if len(msg.results) == 0 {
-			text := "No match found for " + msg.p.Title + " on ani-cli.\n" +
-				"Its source may have changed: run  ani-cli -U  to update it, then try again."
+			text := "No match found for " + msg.p.Title + ". The streaming source may have changed.\n\n" +
+				"Updating ani-cli usually fixes this: open a terminal, run  ani-cli -U , then try again."
 			if msg.err != nil {
 				text += "\n\n" + msg.err.Error()
 			}
@@ -85,7 +86,7 @@ func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 		return tea.Batch(m.playWith(msg.p, msg.mt), m.notify("Matched: "+msg.mt.Title))
 	case playDoneMsg:
 		if msg.Err != nil {
-			m.modal = errModal("Playback failed", "Playback failed: "+msg.Err.Error())
+			m.modal = errModal("Playback failed", "The episode didn't play. Try again, or press r on the show's page if it's the wrong show.\n\nDetails: "+msg.Err.Error())
 			return nil
 		}
 		total := msg.p.Total
@@ -107,7 +108,7 @@ func (m *Model) playWith(p playMsg, mt library.Match) tea.Cmd {
 	m.modal = &msgModal{m: m, locked: true, cover: m.coverOf(p.ID),
 		title: "▶ Playing " + p.Title,
 		text: fmt.Sprintf("Episode %d\n\n", p.Ep) +
-			dimStyle.Render("mpv opened in its own window.\nClose mpv to come back — the episode is then marked as watched.")}
+			dimStyle.Render("The video opens in its own window (mpv).\nClose mpv to come back — the episode is then marked as watched.")}
 	cmd := m.d.Ani.PlayCmd(mt.Query, mt.Index, p.Ep, m.dubFor(p.ID), m.d.Lib.Settings.Quality)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

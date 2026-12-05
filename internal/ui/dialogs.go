@@ -18,6 +18,7 @@ type msgModal struct {
 	title, text string
 	cover       string
 	locked      bool
+	spin        bool // waiting: show the spinner by the title
 	m           *Model
 }
 
@@ -30,7 +31,11 @@ func (d *msgModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
 
 func (d *msgModal) View(w, h int) string {
 	textW := min(70, w-4)
-	body := titleStyle.Render(d.title) + "\n\n" + lipgloss.NewStyle().Width(textW).Render(d.text)
+	title := titleStyle.Render(d.title)
+	if d.spin && d.m != nil {
+		title = spinView(d.m) + " " + title
+	}
+	body := title + "\n\n" + lipgloss.NewStyle().Width(textW).Render(d.text)
 	if d.cover != "" && d.m != nil {
 		return lipgloss.JoinHorizontal(lipgloss.Top, d.m.art(d.cover, artW, artH, true), "   ", body)
 	}
@@ -86,24 +91,27 @@ func (s *pickerModal) View(w, h int) string {
 
 func (s *pickerModal) Hints() string { return "↑↓ move · enter pick · esc cancel" }
 
-// helpModal lists every key.
+// helpModal lists every key, grouped, in plain words.
 type helpModal struct{}
 
-var helpKeys = [][2]string{
-	{"tab / 1 2 3", "Home · Search · My List"},
-	{"/", "search"},
-	{"←→↑↓  hjkl", "browse"},
-	{"enter", "play (Continue watching) or open"},
-	{"o", "open show page"},
-	{"w", "add / remove from My List"},
-	{"p", "play next episode (show page)"},
-	{"d", "switch sub / dub for a show"},
-	{"r", "re-match: wrong show played"},
-	{"J / K", "scroll synopsis"},
-	{"[ ]", "switch My List tabs"},
-	{"s", "settings"},
-	{"esc", "back / close"},
-	{"q", "quit"},
+var helpKeys = []struct{ group, keys, what string }{
+	{"Getting around", "mouse", "click anything · scroll to move"},
+	{"", "←→↑↓  hjkl", "move around"},
+	{"", "tab  1 2 3", "Home · Search · My List"},
+	{"", "/", "search for a show"},
+	{"", "esc", "go back · close a window"},
+	{"Watching", "enter", "watch (Continue watching) or see details"},
+	{"", "o", "see a show's details"},
+	{"", "p", "watch the next episode (details page)"},
+	{"", "g", "go to an episode number (details page)"},
+	{"", "d", "switch Japanese audio + subtitles / English dub"},
+	{"", "r", "wrong show played? re-match it next time"},
+	{"", "J  K", "scroll the story summary"},
+	{"Your list", "w", "save to or remove from My List"},
+	{"", "[  ]", "switch My List tabs"},
+	{"", "f", "filter My List by name"},
+	{"Other", "s", "settings: audio, quality, high contrast"},
+	{"", "q", "quit"},
 }
 
 func (helpModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
@@ -114,14 +122,44 @@ func (helpModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
 }
 
 func (helpModal) View(w, h int) string {
-	lines := []string{titleStyle.Render("Keys"), ""}
+	lines := []string{titleStyle.Render("How to use ani-tv")}
 	for _, k := range helpKeys {
-		lines = append(lines, selStyle.Render(fmt.Sprintf("%-13s", k[0]))+"  "+k[1])
+		if k.group != "" {
+			lines = append(lines, "", lipgloss.NewStyle().Bold(true).Render(k.group))
+		}
+		lines = append(lines, selStyle.Render(fmt.Sprintf("  %-12s", k.keys))+"  "+k.what)
 	}
 	return strings.Join(lines, "\n")
 }
 
 func (helpModal) Hints() string { return "esc close" }
+
+// welcomeModal greets first-time users once.
+type welcomeModal struct{ m *Model }
+
+func (d *welcomeModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
+	if k, ok := msg.(tea.KeyPressMsg); ok && slices.Contains([]string{"esc", "enter", "space", "q"}, k.String()) {
+		d.m.d.Lib.Settings.Welcomed = true
+		d.m.save()
+		return nil, nil
+	}
+	return d, nil
+}
+
+func (d *welcomeModal) View(w, h int) string {
+	tip := func(n, s string) string { return selStyle.Render(n) + "  " + s }
+	return strings.Join([]string{
+		gradient("Welcome to ani-tv ✦", accent, violet), "",
+		"Watch anime right here. No account, nothing to sign up for.", "",
+		tip("1", "Move with the arrow keys, or just click and scroll."),
+		tip("2", "Press enter (or click) on a show to watch or see details."),
+		tip("3", "Your progress saves by itself. Pick up where you left off."),
+		tip("?", "Forgot a key? Press ? any time."), "",
+		dimStyle.Render("Press enter to start."),
+	}, "\n")
+}
+
+func (d *welcomeModal) Hints() string { return "enter start" }
 
 // settingsModal edits defaults; every change is saved immediately.
 type settingsModal struct {
@@ -140,18 +178,24 @@ func (s *settingsModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
 	switch ks := k.String(); ks {
 	case "esc", "s", "enter":
 		return nil, nil
-	case "up", "k", "down", "j":
-		s.row = 1 - s.row
+	case "up", "k":
+		s.row = (s.row + 2) % 3
+	case "down", "j":
+		s.row = (s.row + 1) % 3
 	case "left", "h", "right", "l":
 		step := 1
 		if ks == "left" || ks == "h" {
 			step = len(qualities) - 1
 		}
-		if s.row == 0 {
+		switch s.row {
+		case 0:
 			set.Dub = !set.Dub
-		} else {
+		case 1:
 			i := max(0, slices.Index(qualities, set.Quality))
 			set.Quality = qualities[(i+step)%len(qualities)]
+		case 2:
+			set.HighContrast = !set.HighContrast
+			setTheme(set.HighContrast)
 		}
 		s.m.save()
 	}
@@ -171,9 +215,12 @@ func (s *settingsModal) View(w, h int) string {
 		}
 		return strings.Join(parts, " ")
 	}
-	audio := "sub"
+	audio, contrast := audioName(false), "Off"
 	if set.Dub {
-		audio = "dub"
+		audio = audioName(true)
+	}
+	if set.HighContrast {
+		contrast = "On"
 	}
 	label := func(i int, s2 string) string {
 		if i == s.row {
@@ -183,11 +230,21 @@ func (s *settingsModal) View(w, h int) string {
 	}
 	return strings.Join([]string{
 		titleStyle.Render("Settings"), "",
-		label(0, fmt.Sprintf("%-15s", "Default audio")) + opt([]string{"sub", "dub"}, audio),
+		label(0, fmt.Sprintf("%-15s", "Audio")) + opt([]string{audioName(false), audioName(true)}, audio),
 		"",
-		label(1, fmt.Sprintf("%-15s", "Quality")) + opt(qualities, set.Quality),
-		"", dimStyle.Render("Per-show sub/dub: press d on a show page."),
+		label(1, fmt.Sprintf("%-15s", "Video quality")) + opt(qualities, set.Quality),
+		"",
+		label(2, fmt.Sprintf("%-15s", "High contrast")) + opt([]string{"Off", "On"}, contrast),
+		"", dimStyle.Render("Change audio for one show: press d on its page."),
 	}, "\n")
 }
 
 func (s *settingsModal) Hints() string { return "↑↓ choose · ←→ change · esc close" }
+
+// audioName says sub/dub in plain words.
+func audioName(dub bool) string {
+	if dub {
+		return "English dub"
+	}
+	return "Japanese + subtitles"
+}

@@ -56,6 +56,7 @@ func (m *Model) compose(base string, w, h int) string {
 		box := modalStyle.Render(m.modal.View(w-8, h-6))
 		x := max(0, (w-lipgloss.Width(box))/2)
 		y := max(0, (h-lipgloss.Height(box))/2)
+		m.modalBox = [4]int{x, y, lipgloss.Width(box), lipgloss.Height(box)}
 		layers = append(layers, lipgloss.NewLayer(box).X(x).Y(y).Z(1))
 	}
 	if m.toast != "" {

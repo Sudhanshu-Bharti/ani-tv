@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -15,13 +16,25 @@ var listTabs = []string{"Watching", "Watch later", "Completed", "History"}
 const historyTab = 3
 
 type myList struct {
-	m    *Model
-	tab  int
-	cur  int
-	cols int
+	m         *Model
+	tab       int
+	cur       int
+	cols      int
+	filter    textinput.Model
+	filtering bool // the filter box has the keyboard
 }
 
-func newMyList(m *Model) *myList { return &myList{m: m, cols: 1} }
+func newMyList(m *Model) *myList {
+	in := textinput.New()
+	in.Prompt = "🔎 "
+	in.Placeholder = "type part of a name…"
+	st := in.Styles()
+	st.Cursor.Blink = false
+	in.SetStyles(st)
+	return &myList{m: m, cols: 1, filter: in}
+}
+
+func (v *myList) Capturing() bool { return v.filtering }
 
 func (v *myList) showCard(id int, sub string) card {
 	c := card{ID: id, Sub: sub, Title: fmt.Sprint(id)}
@@ -37,7 +50,11 @@ func (v *myList) cards() []card {
 	switch v.tab {
 	case 0:
 		for _, s := range lib.ContinueWatching() {
-			out = append(out, v.showCard(s.ID, fmt.Sprintf("next ep %d", s.LastEp+1)))
+			c := v.showCard(s.ID, fmt.Sprintf("next ep %d", s.LastEp+1))
+			if s.Total > 0 {
+				c.Pct = float64(len(s.Watched)) / float64(s.Total)
+			}
+			out = append(out, c)
 		}
 	case 1:
 		for _, id := range lib.WatchLater {
@@ -55,6 +72,9 @@ func (v *myList) cards() []card {
 			out = append(out, c)
 		}
 	}
+	if q := strings.ToLower(strings.TrimSpace(v.filter.Value())); q != "" {
+		out = slices.DeleteFunc(out, func(c card) bool { return !strings.Contains(strings.ToLower(c.Title), q) })
+	}
 	return out
 }
 
@@ -63,8 +83,31 @@ func (v *myList) Update(msg tea.Msg) (screen, tea.Cmd) {
 	if !ok {
 		return v, nil
 	}
+	if v.filtering {
+		switch k.String() {
+		case "enter", "down":
+			v.filtering = false
+			v.filter.Blur()
+		case "esc":
+			v.filtering = false
+			v.filter.Blur()
+			v.filter.SetValue("")
+		default:
+			var cmd tea.Cmd
+			v.filter, cmd = v.filter.Update(k)
+			v.cur = 0
+			return v, cmd
+		}
+		return v, nil
+	}
 	cards := v.cards()
 	switch ks := k.String(); ks {
+	case "f":
+		v.filtering = true
+		return v, v.filter.Focus()
+	case "esc":
+		v.filter.SetValue("")
+		v.cur = 0
 	case "[":
 		v.tab, v.cur = (v.tab+len(listTabs)-1)%len(listTabs), 0
 	case "]":
@@ -86,23 +129,44 @@ func (v *myList) Update(msg tea.Msg) (screen, tea.Cmd) {
 
 func (v *myList) View(w, h int) string {
 	names, under := tabs(listTabs, v.tab)
+	x := 1
+	for i, n := range listTabs {
+		cw := lipgloss.Width(n) + 2
+		v.m.zone(x, 0, cw, 2, func() tea.Cmd {
+			v.tab, v.cur = i, 0
+			return nil
+		})
+		x += cw + 1
+	}
 	head := names + "\n" + under + dimStyle.Render("   [ ] switch")
+	if v.filtering || v.filter.Value() != "" {
+		v.filter.SetWidth(min(40, w-8))
+		head += "\n" + v.filter.View()
+	}
+	top := lipgloss.Height(head) + 1
 	cards := v.cards()
 	v.cols = gridCols(w - 2)
+	open := func(i int) tea.Cmd {
+		v.cur = i
+		id := cards[i].ID
+		return func() tea.Msg { return openShowMsg{id} }
+	}
 	var body string
 	switch {
+	case len(cards) == 0 && v.filter.Value() != "":
+		body = dimStyle.Render("No shows match “" + v.filter.Value() + "”. esc clears the filter.")
 	case len(cards) == 0:
 		body = dimStyle.Render("Nothing here yet.")
 	case v.tab == historyTab:
-		body = v.history(cards, w-2, h-3)
+		body = v.history(cards, w-2, h-top, top, open)
 	default:
-		body = v.m.grid(cards, v.cur, w-2, h-3)
+		body = v.m.grid(cards, v.cur, w-2, h-top, 1, top, open)
 	}
 	return lipgloss.NewStyle().PaddingLeft(1).Render(head + "\n\n" + body)
 }
 
 // history is a list: small cover, title, "ep N · when".
-func (v *myList) history(cards []card, w, h int) string {
+func (v *myList) history(cards []card, w, h, top int, onClick func(int) tea.Cmd) string {
 	const thumbW, thumbH = 6, 4
 	from, to := window(v.cur, len(cards), max(1, h/(thumbH+1)))
 	var rows []string
@@ -119,12 +183,16 @@ func (v *myList) history(cards []card, w, h int) string {
 		}
 		text := marker + title.Render(fit(c.Title, w-thumbW-6)) + "\n  " + dimStyle.Render(c.Sub)
 		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, "  ", v.m.art(c.URL, thumbW, thumbH, true), "  ", text))
+		v.m.zone(1, top+(i-from)*thumbH, w, thumbH, func() tea.Cmd { return onClick(i) })
 	}
 	return strings.Join(rows, "\n")
 }
 
 func (v *myList) Hints() string {
-	return "[ ] tabs · ←→↑↓ browse · enter open · tab switch · q quit"
+	if v.filtering {
+		return "type to filter · enter done · esc clear"
+	}
+	return "[ ] tabs · ←→↑↓ move · enter details · f filter · tab switch page · q quit"
 }
 
 func ago(t, now time.Time) string {

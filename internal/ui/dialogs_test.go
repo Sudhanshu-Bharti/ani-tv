@@ -12,7 +12,7 @@ func TestSettingsQuality(t *testing.T) {
 	d, _ := testDeps(t)
 	m := start(t, d)
 	m = send(m, key("s"))
-	mustContain(t, m, "Settings", "Quality")
+	mustContain(t, m, "Settings", "Video quality")
 	m = send(m, key("down"))
 	m = send(m, key("right"))
 	if d.Lib.Settings.Quality != "1080p" {

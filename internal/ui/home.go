@@ -24,7 +24,11 @@ type popularMsg struct {
 }
 
 // homeMediaMsg brings AniList details for a library show shown in the hero.
-type homeMediaMsg struct{ media anilist.Media }
+type homeMediaMsg struct {
+	id    int
+	media anilist.Media
+	err   error
+}
 
 func loadTrending(c *anilist.Client) tea.Cmd {
 	return func() tea.Msg {
@@ -54,11 +58,20 @@ type home struct {
 	trendErr, popErr   error
 	trendDone, popDone bool
 	media              map[int]anilist.Media // everything AniList told us, by id
-	fetching           map[int]bool
+	fetching, failed   map[int]bool
 }
 
 func newHome(m *Model) *home {
-	return &home{m: m, media: map[int]anilist.Media{}, fetching: map[int]bool{}}
+	return &home{m: m, media: map[int]anilist.Media{}, fetching: map[int]bool{}, failed: map[int]bool{}}
+}
+
+// Busy: the shelves are loading, or the featured show's details are.
+func (h *home) Busy() bool {
+	if _, c, ok := h.focused(); ok {
+		_, known := h.media[c.ID]
+		return !known && h.fetching[c.ID]
+	}
+	return !h.trendDone || !h.popDone
 }
 
 func (h *home) remember(ms []anilist.Media) {
@@ -92,8 +105,12 @@ func (h *home) rows() []homeRow {
 		if s.Total > 0 {
 			total = fmt.Sprint(s.Total)
 		}
-		cw = append(cw, card{ID: s.ID, URL: s.Cover, Color: s.Color, Title: s.Title,
-			Sub: fmt.Sprintf("ep %d/%s", lib.NextEp(s.ID), total)})
+		c := card{ID: s.ID, URL: s.Cover, Color: s.Color, Title: s.Title,
+			Sub: fmt.Sprintf("ep %d/%s", lib.NextEp(s.ID), total)}
+		if s.Total > 0 {
+			c.Pct = float64(len(s.Watched)) / float64(s.Total)
+		}
+		cw = append(cw, c)
 	}
 	var later []card
 	for _, id := range lib.WatchLater {
@@ -147,7 +164,12 @@ func (h *home) Update(msg tea.Msg) (screen, tea.Cmd) {
 		h.popular, h.popErr, h.popDone = msg.media, msg.err, true
 		h.remember(msg.media)
 	case homeMediaMsg:
-		h.remember([]anilist.Media{msg.media})
+		h.fetching[msg.id] = false
+		if msg.err != nil {
+			h.failed[msg.id] = true // offline or unknown: stop asking, stop spinning
+		} else {
+			h.remember([]anilist.Media{msg.media})
+		}
 	case tea.KeyPressMsg:
 		return h, h.key(msg.String())
 	}
@@ -157,7 +179,7 @@ func (h *home) Update(msg tea.Msg) (screen, tea.Cmd) {
 // fetchHero loads AniList details for a focused library-only show, once.
 func (h *home) fetchHero() tea.Cmd {
 	_, c, ok := h.focused()
-	if !ok || c.ID == 0 || h.fetching[c.ID] {
+	if !ok || c.ID == 0 || h.fetching[c.ID] || h.failed[c.ID] {
 		return nil
 	}
 	if _, known := h.media[c.ID]; known {
@@ -167,10 +189,7 @@ func (h *home) fetchHero() tea.Cmd {
 	al, id := h.m.d.AL, c.ID
 	return func() tea.Msg {
 		md, err := al.Get(context.Background(), id)
-		if err != nil {
-			return nil
-		}
-		return homeMediaMsg{md}
+		return homeMediaMsg{id, md, err}
 	}
 }
 
@@ -229,7 +248,8 @@ func (h *home) playFor(c card) playMsg {
 
 const heroH = 17
 
-func (h *home) hero(c card, cw bool, w int) string {
+// hero is the featured show; (ox, oy) is its top-left in the screen body.
+func (h *home) hero(c card, cw bool, w, ox, oy int) string {
 	md, known := h.media[c.ID]
 	ac := accentFor(c.Color)
 	url := c.URL
@@ -265,8 +285,10 @@ func (h *home) hero(c card, cw bool, w int) string {
 			lines = append(lines[:4], dimStyle.Render("…"))
 		}
 		b = append(b, dimStyle.Render(strings.Join(lines, "\n")))
+	} else if h.failed[c.ID] {
+		b = append(b, "", dimStyle.Render("Details aren't available right now."))
 	} else {
-		b = append(b, "", dimStyle.Render("Loading details…"))
+		b = append(b, "", spinView(h.m)+dimStyle.Render(" Loading details…"))
 	}
 	lib := h.m.d.Lib
 	play := fmt.Sprintf("▶ Play ep %d", lib.NextEp(c.ID))
@@ -277,7 +299,14 @@ func (h *home) hero(c card, cw bool, w int) string {
 	if lib.InWatchLater(c.ID) {
 		list = "✓ In My List"
 	}
-	b = append(b, "", button(play, true, ac)+"  "+button(list, false, ac))
+	playBtn, listBtn := button(play, true, ac), button(list, false, ac)
+	if y := lipgloss.Height(strings.Join(b, "\n")) + 1; y < heroH {
+		x := ox + 24 + 3
+		p := h.playFor(c)
+		h.m.zone(x, oy+y, lipgloss.Width(playBtn), 1, func() tea.Cmd { return func() tea.Msg { return p } })
+		h.m.zone(x+lipgloss.Width(playBtn)+2, oy+y, lipgloss.Width(listBtn), 1, func() tea.Cmd { return h.key("w") })
+	}
+	b = append(b, "", playBtn+"  "+listBtn)
 	right := lipgloss.NewStyle().Height(heroH).MaxHeight(heroH).Render(strings.Join(b, "\n"))
 	return lipgloss.JoinHorizontal(lipgloss.Top, cover, "   ", right)
 }
@@ -290,20 +319,26 @@ func (h *home) View(w, height int) string {
 			return "\n " + errStyle.Render("offline — your lists still work") +
 				dimStyle.Render("\n\n Nothing saved yet. Press / to search once you're back online.")
 		case !h.trendDone || !h.popDone:
-			return "\n " + dimStyle.Render("Loading…")
+			return "\n " + spinView(h.m) + dimStyle.Render(" Loading shows…")
 		}
 		return "\n " + dimStyle.Render("Nothing here yet — press / to search.")
 	}
 	rows := h.rows()
 	rowH := 1 + cardH
 	var parts []string
+	y := 0 // body line where the next part starts, for click zones
+	add := func(s string) {
+		parts = append(parts, s)
+		y += lipgloss.Height(s)
+	}
 	avail := height
 	if height >= heroH+2+rowH {
-		parts = append(parts, h.hero(c, r.cw, w-2), "")
+		add(h.hero(c, r.cw, w-2, 1, 0))
+		add("")
 		avail -= heroH + 1
 	}
 	if h.trendErr != nil || h.popErr != nil {
-		parts = append(parts, errStyle.Render("offline — your lists still work"))
+		add(errStyle.Render("offline — your lists still work"))
 		avail--
 	}
 	fits := max(1, avail/rowH)
@@ -316,7 +351,10 @@ func (h *home) View(w, height int) string {
 		if i == h.row {
 			col = h.col
 		}
-		parts = append(parts, h.m.rowStrip(rows[i].title, rows[i].cards, max(col, 0), i == h.row, w-2))
+		add(h.m.rowStrip(rows[i].title, rows[i].cards, max(col, 0), i == h.row, w-2, 1, y, func(j int) tea.Cmd {
+			h.row, h.col = i, j
+			return h.key("enter")
+		}))
 	}
 	if to < len(rows) && avail-(to-from)*rowH >= 2 { // peek at the next shelf so users know to scroll
 		parts = append(parts, "", dimStyle.Render(rows[to].title+" ↓"))
@@ -325,5 +363,5 @@ func (h *home) View(w, height int) string {
 }
 
 func (h *home) Hints() string {
-	return "←→↑↓ browse · enter play/open · o open · w My List · / search · s settings · ? help · q quit"
+	return "←→↑↓ move · enter select · o details · w My List · / search · s settings · ? help · q quit"
 }

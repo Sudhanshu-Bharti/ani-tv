@@ -80,6 +80,7 @@ func testDeps(t *testing.T) (Deps, *fakePlayer) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	lib.Settings.Welcomed = true // tests start past the first-run welcome
 	fp := &fakePlayer{}
 	return Deps{Lib: lib, AL: fakeAniList(t), Ani: fp, Img: img.NewStore(t.TempDir())}, fp
 }

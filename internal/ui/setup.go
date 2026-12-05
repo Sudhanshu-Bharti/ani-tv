@@ -7,22 +7,40 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
+// installCmd is the one command that installs what ani-tv needs, or "" when
+// there isn't one (Linux: it depends on the distro).
+func installCmd(goos string) string {
+	switch goos {
+	case "windows":
+		return "scoop bucket add extras; scoop install git ani-cli mpv"
+	case "darwin":
+		return "brew install ani-cli mpv"
+	}
+	return ""
+}
+
 func installHint(goos string) string {
 	switch goos {
 	case "windows":
-		return "Install Git for Windows (https://git-scm.com), then run:\n  scoop install ani-cli mpv"
+		return "Open PowerShell and run:\n  " + installCmd(goos) + "\nNo Scoop yet? Get it at https://scoop.sh"
 	case "darwin":
-		return "Run:\n  brew install ani-cli mpv\nUse mpv itself, not IINA."
+		return "Open Terminal and run:\n  " + installCmd(goos) + "\nNo Homebrew yet? Get it at https://brew.sh. Use mpv itself, not IINA."
 	default:
 		return "Install ani-cli and mpv with your package manager (native mpv, not Flatpak).\nSee https://github.com/pystardust/ani-cli#install"
 	}
 }
 
-func setupView(missing []string, w int) string {
+func setupView(missing []string, w int, copied bool) string {
 	var b strings.Builder
-	b.WriteString(logoStyle.Render("ani-tv") + " needs a couple of things first.\n\n")
+	b.WriteString(gradient("✦ ani-tv", accent, violet) + " needs two free helper programs before it can play anything.\n\n")
 	b.WriteString("Missing: " + errStyle.Render(strings.Join(missing, ", ")) + "\n\n")
 	b.WriteString(installHint(runtime.GOOS) + "\n\n")
-	b.WriteString(dimStyle.Render("Then start ani-tv again.  q quit"))
+	switch {
+	case copied:
+		b.WriteString(doneStyle.Render("✓ Copied! Paste it into a terminal and press Enter.") + "\n\n")
+	case installCmd(runtime.GOOS) != "":
+		b.WriteString(keycaps("c copy the command", 40) + "\n\n")
+	}
+	b.WriteString(dimStyle.Render("When it's done, start ani-tv again.  q quit"))
 	return lipgloss.NewStyle().Width(w).Padding(1, 2).Render(b.String())
 }
