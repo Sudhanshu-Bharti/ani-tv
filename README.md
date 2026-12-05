@@ -1,36 +1,18 @@
 # ani-tv
 
-A full-screen terminal app for watching anime that feels like a streaming site,
-with cover art, a featured show and rows of posters.
-You browse with the keyboard instead of typing commands, there are no accounts,
-and your history stays on your machine.
+Watch anime from your terminal, with a streaming-site layout: cover art, rows of
+shows, a details page for every series, and a list that remembers where you
+stopped. No account, no ads, and your history stays on your computer.
 
-- **ani-cli** finds and plays the episodes in **mpv**.
-- **AniList** supplies descriptions, scores, genres and trending lists. It's public,
-  so there's no login or API key.
-- Built with [Bubble Tea](https://github.com/charmbracelet/bubbletea),
-  [Bubbles](https://github.com/charmbracelet/bubbles) and
-  [Lip Gloss](https://github.com/charmbracelet/lipgloss).
+![ani-tv home screen: a featured show above a Continue watching row](docs/screenshots/home.svg)
 
-## Requirements
-
-You need ani-cli **5.2.1 or newer** (`ani-cli -U` updates it) and the regular
-**mpv** player. ani-tv waits for mpv to close so it knows an episode is done, and
-that only works with the regular mpv player.
-
-| OS      | Install |
-|---------|---------|
-| Windows | [Git for Windows](https://git-scm.com), then `scoop install ani-cli mpv` |
-| macOS   | `brew install ani-cli mpv` (ani-tv always uses mpv, even if IINA is installed) |
-| Linux   | ani-cli and mpv from your package manager; see the [ani-cli install guide](https://github.com/pystardust/ani-cli#install). Don't use Flatpak mpv |
-
-If something is missing, ani-tv opens a setup screen with the install command for your OS.
+ani-tv is a front end. [ani-cli](https://github.com/pystardust/ani-cli) finds the
+episodes and [mpv](https://mpv.io) plays them; show details, scores and trending
+lists come from [AniList](https://anilist.co), which needs no login.
 
 ## Install
 
-The easy way also installs ani-cli and mpv and puts `ani-tv` on your PATH.
-
-**Windows** ([Scoop](https://scoop.sh)):
+**Windows**, with [Scoop](https://scoop.sh):
 
 ```powershell
 scoop bucket add extras
@@ -38,115 +20,125 @@ scoop bucket add ani-tv https://github.com/Sudhanshu-Bharti/homebrew-ani-tv
 scoop install ani-tv/ani-tv
 ```
 
-**macOS and Linux** ([Homebrew](https://brew.sh)):
+**macOS and Linux**, with [Homebrew](https://brew.sh):
 
 ```sh
 brew install Sudhanshu-Bharti/ani-tv/ani-tv
 ```
 
-Then run `ani-tv`. Update later with `scoop update ani-tv` or `brew upgrade ani-tv`.
+Both install ani-cli and mpv for you. Then type `ani-tv` to start. To update:
+`scoop update ani-tv` or `brew upgrade ani-tv`.
 
-### Manual download
+<details>
+<summary><b>Manual download</b></summary>
 
-Get the archive for your system from the
+Download the file for your computer from the
 [Releases page](https://github.com/Sudhanshu-Bharti/ani-tv/releases) and unpack it.
-You still need ani-cli and mpv (see Requirements).
 
-| You have | Download |
-|----------|----------|
-| Windows PC (most) | `ani-tv_<version>_windows_x64.zip` |
-| Windows on ARM (e.g. Snapdragon laptops) | `ani-tv_<version>_windows_arm64.zip` |
-| Mac with an M1/M2/M3/M4 chip | `ani-tv_<version>_macos_apple-silicon.tar.gz` |
-| Older Intel Mac | `ani-tv_<version>_macos_intel.tar.gz` |
-| Linux PC | `ani-tv_<version>_linux_x86_64.tar.gz` |
-| Linux on ARM (e.g. Raspberry Pi 4/5) | `ani-tv_<version>_linux_arm64.tar.gz` |
+| Your computer | File |
+|---------------|------|
+| Windows PC | `ani-tv_<version>_windows_x64.zip` |
+| Windows on ARM (Snapdragon laptops) | `ani-tv_<version>_windows_arm64.zip` |
+| Mac with Apple silicon (M1 and later) | `ani-tv_<version>_macos_apple-silicon.tar.gz` |
+| Intel Mac | `ani-tv_<version>_macos_intel.tar.gz` |
+| Linux | `ani-tv_<version>_linux_x86_64.tar.gz` |
+| Linux on ARM (Raspberry Pi 4/5) | `ani-tv_<version>_linux_arm64.tar.gz` |
 
-**First launch.** ani-tv isn't signed yet, so your OS may warn you once:
+You also need ani-cli 5.2.1 or newer and mpv:
 
-- **macOS** blocks it ("Apple could not verify…"). In Terminal, in the unpacked
-  folder, run `xattr -d com.apple.quarantine ./ani-tv`, then `./ani-tv`. Or open
-  System Settings → Privacy & Security and click **Open Anyway**.
-- **Windows** may show "Windows protected your PC" when you double-click it.
-  Click **More info → Run anyway**, or start it from a terminal with `.\ani-tv.exe`.
+| | |
+|-|-|
+| Windows | `scoop bucket add extras; scoop install git ani-cli mpv` |
+| macOS | `brew install ani-cli mpv` (use mpv itself, not IINA) |
+| Linux | your package manager; see the [ani-cli install guide](https://github.com/pystardust/ani-cli#install). Avoid the Flatpak mpv |
 
-`ani-tv --version` prints the installed version.
+If either is missing, ani-tv tells you what to run and can copy the command for you.
 
-### Publishing a release (maintainers)
+ani-tv isn't code-signed yet, so the first launch may show a warning:
 
-Push a version tag; GitHub Actions builds every package with GoReleaser, publishes
-the GitHub Release and updates the Homebrew formula and Scoop manifest in
-[homebrew-ani-tv](https://github.com/Sudhanshu-Bharti/homebrew-ani-tv). That step
-needs the `TAP_GITHUB_TOKEN` repository secret: a token that can write to that repo.
+- **macOS** says Apple could not verify it. Run `xattr -d com.apple.quarantine ./ani-tv`
+  in the unpacked folder, or click **Open Anyway** in System Settings → Privacy & Security.
+- **Windows** may say "Windows protected your PC". Click **More info**, then **Run anyway**.
 
-```sh
-git tag -a v0.1.1 -m "ani-tv v0.1.1" && git push origin v0.1.1
-```
+</details>
 
-## Build and run
+## A quick look
 
-```sh
-go build .      # needs Go 1.26+
-./ani-tv        # ani-tv.exe on Windows
-```
+Every show has a details page with its banner, story, episode titles and how far
+you've got. Press `p` to play the next episode, or `g` to jump to any episode number.
 
-## Keys
+![Details page for Frieren with banner, synopsis, buttons and episode list](docs/screenshots/details.svg)
 
-| Key | Action |
-|-----|--------|
-| `Tab` / `1` `2` `3` | Home / Search / My List |
-| `←→↑↓` or `h j k l` | Move around rows and grids |
-| `Enter` | Play (Continue watching) or open a show |
-| `o` | Open the show page from Home |
+Search shows results as posters. Click one, or move to it and press Enter.
+
+![Search results for Attack on Titan as a grid of posters](docs/screenshots/search.svg)
+
+My List keeps what you're watching, what you saved for later, what you finished,
+and your history.
+
+![My List showing six shows in progress with progress bars](docs/screenshots/mylist.svg)
+
+## Using it
+
+The mouse works: click tabs, posters, buttons and episodes, and scroll to move
+around (Shift+scroll moves a row sideways). Click outside a window to close it.
+
+If you prefer the keyboard:
+
+| Key | What it does |
+|-----|--------------|
+| `←→↑↓` or `h j k l` | Move around |
+| `Enter` | Watch (in Continue watching) or open a show's details |
+| `Tab`, `1` `2` `3` | Home, Search, My List |
 | `/` | Search |
 | `w` | Add to or remove from My List |
-| `p` | Play the next episode (show page) |
-| `d` | Switch sub/dub for this show |
-| `r` | Re-match: use it when the wrong show plays |
-| `J` / `K` | Scroll the synopsis (show page) |
-| `[` `]` | Switch My List tabs |
-| `s` | Settings: default sub/dub, quality |
-| `?` | All keys |
-| `Esc` | Back / close |
+| `p` | Play the next episode (details page) |
+| `g` | Go to an episode number (details page) |
+| `d` | Switch between Japanese audio with subtitles and English dub |
+| `r` | The wrong show played: pick the right one next time |
+| `f` | Filter My List by name |
+| `s` | Settings: audio, video quality, high contrast |
+| `?` | Show every key |
+| `Esc` | Back |
 | `q` | Quit |
-
-## The screens
-
-- **Home** puts the show you're on at the top, with a large cover, score, genres
-  and synopsis. Below it are rows of posters: Continue watching, My List,
-  Trending now and Popular this season.
-- **Show page** has a banner, the cover, details, a countdown to the next
-  episode for airing shows, and an episode list with titles.
-- **Search** shows results as a poster grid.
-- **My List** has Watching, Watch later, Completed and History.
-
-Covers are sharp images (Sixel) in terminals that support them: Windows
-Terminal, WezTerm, iTerm2, foot and mlterm. Everywhere else, including tmux,
-kitty, Ghostty and macOS Terminal.app, they're drawn with half-block characters
-(`▀`), which look like pixel art. To choose yourself, set `ANI_TV_IMAGES=sixel`
-or `ANI_TV_IMAGES=blocks`. The window needs to be at least 80×24.
-
-## How it plays the right show
-
-AniList and ani-cli often name the same show differently, for example
-"Frieren: Beyond Journey's End" and "Sousou no Frieren". The first time you play
-a show, ani-tv searches ani-cli and picks the result that matches the title and
-season. If it isn't sure, it asks you. It remembers the choice, so later episodes
-start straight away. If the wrong show ever plays, press `r` on the show page.
 
 An episode counts as watched when you close mpv.
 
-## Where your data lives
+## Good to know
+
+**Sharp covers.** Windows Terminal, WezTerm, iTerm2, foot and mlterm show covers as
+real images (Sixel). Other terminals, and tmux, draw them with block characters,
+which looks more like pixel art. Set `ANI_TV_IMAGES=sixel` or `ANI_TV_IMAGES=blocks`
+to choose. The window needs to be at least 80×24.
+
+**Finding the right show.** AniList and ani-cli often name a show differently
+("Frieren: Beyond Journey's End" vs "Sousou no Frieren"). The first time you play
+something, ani-tv picks the closest match by title and season and asks you when it
+isn't sure. It remembers your answer.
+
+**Accessibility.** Settings has a high-contrast mode. `NO_COLOR=1` turns colours
+off; the selected item stays marked without them.
+
+**Your data.** Your list and history are a file on your computer. The only network
+traffic is to AniList for show info and to the sites ani-cli streams from.
 
 | | Windows | macOS | Linux |
 |-|---------|-------|-------|
 | Library (`library.json`) | `%AppData%\ani-tv` | `~/Library/Application Support/ani-tv` | `~/.config/ani-tv` |
 | Cache | `%LocalAppData%\ani-tv` | `~/Library/Caches/ani-tv` | `~/.cache/ani-tv` |
 
-If `library.json` is damaged, ani-tv keeps it as `library.json.bad` and starts with an empty library.
+If `library.json` gets damaged, ani-tv saves it as `library.json.bad` and starts fresh.
 
-## Development
+## Contributing
 
-```sh
-go test ./...                                    # unit tests
-go test -tags integration ./internal/anicli/     # live ani-cli search (needs network)
-```
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md)
+for how to build, test and cut a release.
+
+## License and disclaimer
+
+MIT, see [LICENSE](LICENSE).
+
+ani-tv doesn't host, store or distribute any video. It's an interface over ani-cli,
+which finds streams on third-party sites; whether watching them is legal depends on
+where you live. Show information and cover art come from AniList and belong to
+their respective owners.
