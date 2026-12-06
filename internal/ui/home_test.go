@@ -1,10 +1,12 @@
 package ui
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 
 	"ani-tv/internal/anilist"
 	"ani-tv/internal/library"
@@ -84,4 +86,41 @@ func TestHeroFetchAnsweredUnderOtherIDStops(t *testing.T) {
 	if _, known := h.media[42]; !known {
 		t.Fatal("details not stored under the requested id")
 	}
+}
+
+func airingJSON(nextEp int, in time.Duration) string {
+	return fmt.Sprintf(`{"data":{"Media":{"id":7,"title":{"romaji":"Dandadan"},"status":"RELEASING","episodes":12,"nextAiringEpisode":{"episode":%d,"airingAt":%d}}}}`,
+		nextEp, time.Now().Add(in).Unix())
+}
+
+func TestNewEpBadge(t *testing.T) {
+	now := time.Now()
+	md := func(next int, in time.Duration) anilist.Media {
+		var m anilist.Media
+		m.NextAiringEpisode = &struct {
+			Episode  int   `json:"episode"`
+			AiringAt int64 `json:"airingAt"`
+		}{next, now.Add(in).Unix()}
+		return m
+	}
+	if n, ok := newEpBadge(md(5, 72*time.Hour), 4, now); !ok || n != 4 {
+		t.Fatalf("ep 4 aired 4 days ago, unwatched: got %d %v", n, ok)
+	}
+	if _, ok := newEpBadge(md(5, 72*time.Hour), 5, now); ok {
+		t.Fatal("already watched ep 4: no badge")
+	}
+	if _, ok := newEpBadge(md(5, -24*time.Hour+7*24*time.Hour-8*24*time.Hour), 4, now); ok {
+		t.Fatal("aired over a week ago: no badge")
+	}
+	if _, ok := newEpBadge(anilist.Media{}, 1, now); ok {
+		t.Fatal("finished show: no badge")
+	}
+}
+
+func TestHomeShowsNewEpBadge(t *testing.T) {
+	d, _ := testDeps(t)
+	d.AL = fakeAniListShow(t, airingJSON(5, 72*time.Hour))
+	d.Lib.MarkWatched(7, "Dandadan", 12, 3, t0)
+	m := start(t, d)
+	mustContain(t, m, "● New ep 4")
 }

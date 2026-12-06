@@ -107,6 +107,9 @@ func (h *home) rows() []homeRow {
 		}
 		c := card{ID: s.ID, URL: s.Cover, Color: s.Color, Title: s.Title,
 			Sub: fmt.Sprintf("ep %d/%s", lib.NextEp(s.ID), total)}
+		if n, ok := newEpBadge(h.media[s.ID], lib.NextEp(s.ID), time.Now()); ok {
+			c.Sub = fmt.Sprintf("● New ep %d", n)
+		}
 		if s.Total > 0 {
 			c.Pct = float64(len(s.Watched)) / float64(s.Total)
 		}
@@ -120,6 +123,9 @@ func (h *home) rows() []homeRow {
 		}
 		if md, ok := h.media[id]; ok {
 			c = mediaCard(md)
+			if n, ok := newEpBadge(md, lib.NextEp(id), time.Now()); ok {
+				c.Sub = fmt.Sprintf("● New ep %d", n)
+			}
 		}
 		later = append(later, c)
 	}
@@ -174,7 +180,45 @@ func (h *home) Update(msg tea.Msg) (screen, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return h, h.key(msg.String())
 	}
-	return h, h.fetchHero()
+	return h, tea.Batch(h.fetchHero(), h.fetchFollowed())
+}
+
+// fetchFollowed loads AniList details for shows you follow (for "New ep"
+// badges), each once; airing shows come from a 3-hour cache.
+func (h *home) fetchFollowed() tea.Cmd {
+	lib := h.m.d.Lib
+	ids := lib.WatchLater
+	for _, s := range lib.ContinueWatching() {
+		ids = append(ids, s.ID)
+	}
+	var cmds []tea.Cmd
+	for _, id := range ids {
+		if _, known := h.media[id]; known || h.fetching[id] || h.failed[id] || len(cmds) >= 20 {
+			continue
+		}
+		h.fetching[id] = true
+		al, id := h.m.d.AL, id
+		cmds = append(cmds, func() tea.Msg {
+			md, err := al.Get(context.Background(), id)
+			return homeMediaMsg{id, md, err}
+		})
+	}
+	return tea.Batch(cmds...)
+}
+
+// newEpBadge reports an aired, unwatched episode from the last week.
+// shortcut: assumes weekly airing (last air = next air - 7 days); fine for TV anime.
+func newEpBadge(md anilist.Media, nextEp int, now time.Time) (int, bool) {
+	na := md.NextAiringEpisode
+	if na == nil {
+		return 0, false
+	}
+	aired := na.Episode - 1
+	lastAir := time.Unix(na.AiringAt, 0).Add(-7 * 24 * time.Hour)
+	if aired < 1 || aired < nextEp || now.Sub(lastAir) > 7*24*time.Hour {
+		return 0, false
+	}
+	return aired, true
 }
 
 // fetchHero loads AniList details for a focused library-only show, once.
