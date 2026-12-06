@@ -12,7 +12,28 @@ lists come from [AniList](https://anilist.co), which needs no login.
 
 ## Install
 
-**Windows**, with [Scoop](https://scoop.sh):
+**Windows**: open PowerShell and paste:
+
+```powershell
+irm https://raw.githubusercontent.com/Sudhanshu-Bharti/ani-tv/main/install.ps1 | iex
+```
+
+**macOS and Linux**: open a terminal and paste:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Sudhanshu-Bharti/ani-tv/main/install.sh | sh
+```
+
+Then type `ani-tv` to start. On Windows the installer sets up [Scoop](https://scoop.sh) if
+needed, plus ani-cli and mpv. On macOS and Linux it uses [Homebrew](https://brew.sh) when you
+have it (which also installs ani-cli and mpv); otherwise it puts ani-tv in `~/.local/bin` and
+tells you what else to install.
+
+**Updating:** ani-tv tells you when a new version is out. Press `U` to see the command, or
+run the same installer again.
+
+<details>
+<summary><b>Install with Scoop or Homebrew yourself</b></summary>
 
 ```powershell
 scoop bucket add extras
@@ -20,14 +41,15 @@ scoop bucket add ani-tv https://github.com/Sudhanshu-Bharti/homebrew-ani-tv
 scoop install ani-tv/ani-tv
 ```
 
-**macOS and Linux**, with [Homebrew](https://brew.sh):
-
 ```sh
 brew install Sudhanshu-Bharti/ani-tv/ani-tv
 ```
 
-Both install ani-cli and mpv for you. Then type `ani-tv` to start. To update:
-`scoop update ani-tv` or `brew upgrade ani-tv`.
+To update, close ani-tv, then run `scoop update; scoop update ani-tv` or
+`brew update && brew upgrade ani-tv`. (`scoop update` on its own refreshes the package
+list; without it Scoop may say you already have the latest version.)
+
+</details>
 
 <details>
 <summary><b>Manual download</b></summary>
@@ -101,6 +123,7 @@ If you prefer the keyboard:
 | `u` | Update ani-cli and try again (when a show won't play) |
 | `f` | Filter My List by name |
 | `s` | Settings: audio, video quality, high contrast, skip intros |
+| `U` | How to update, when a new version is out |
 | `?` | Show every key |
 | `Esc` | Back |
 | `q` | Quit |
