@@ -42,7 +42,7 @@ func progressBar(w int, pct float64) string {
 // art returns the half-block render of url, or a placeholder while it loads.
 // Unrendered urls are remembered so Update can fetch them.
 func (m *Model) art(url string, cols, rows int, crop bool) string {
-	if g := m.gfx; g.mode == "sixel" && m.modal == nil && url != "" && g.ready(url) {
+	if g := m.gfx; g.mode != "blocks" && m.modal == nil && url != "" && g.ready(url) {
 		return g.slot(url, cols, rows) // dialogs keep half-blocks: Sixel would draw over them
 	}
 	if url == "" || m.d.Img == nil {

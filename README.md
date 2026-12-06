@@ -106,10 +106,16 @@ An episode counts as watched when you close mpv.
 
 ## Good to know
 
-**Sharp covers.** Windows Terminal, WezTerm, iTerm2, foot and mlterm show covers as
-real images (Sixel). Other terminals, and tmux, draw them with block characters,
-which looks more like pixel art. Set `ANI_TV_IMAGES=sixel` or `ANI_TV_IMAGES=blocks`
-to choose. The window needs to be at least 80×24.
+**Sharp covers.** Covers show as real images in Windows Terminal, WezTerm, iTerm2,
+foot and mlterm (Sixel), and in kitty and Ghostty (the Kitty image protocol). Other
+terminals, and tmux, draw them with block characters, which looks more like pixel art.
+Set `ANI_TV_IMAGES` to `sixel`, `kitty` or `blocks` to choose. The window needs to be
+at least 80×24.
+
+**Watching a show.** When an episode ends, "Up next" offers the next one with a
+10-second countdown: press Enter to start it now or Esc to stop. Shows you follow get
+a "● New ep" badge when an episode you haven't seen came out in the last week.
+Rewatching an old episode doesn't move your place back.
 
 **Picking up where you left off.** Close mpv partway through an episode and ani-tv
 remembers the spot: Home shows "▶ Resume ep 4 · 13:20 left" and playback starts just

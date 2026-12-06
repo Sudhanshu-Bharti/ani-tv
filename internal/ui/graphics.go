@@ -33,11 +33,17 @@ func detectImageMode(getenv func(string) string) string {
 	switch getenv("ANI_TV_IMAGES") {
 	case "sixel":
 		return "sixel"
+	case "kitty":
+		return "kitty"
 	case "blocks":
 		return "blocks"
 	}
 	if getenv("TMUX") != "" {
 		return "blocks" // tmux drops Sixel unless specially configured
+	}
+	if getenv("KITTY_WINDOW_ID") != "" || getenv("TERM") == "xterm-kitty" ||
+		getenv("TERM") == "xterm-ghostty" || getenv("TERM_PROGRAM") == "ghostty" {
+		return "kitty"
 	}
 	term := getenv("TERM")
 	switch {
@@ -79,6 +85,9 @@ type graphics struct {
 	// paint landed. Several updates can reach one screen flush, and the
 	// renderer then rewrites their combined span, not each one separately.
 	dirty map[int][2]int
+	// kitty: placements to delete, and image ids the terminal already has
+	removed map[string]placement
+	sent    map[uint32]bool
 
 	mu    sync.Mutex
 	cache map[string]string // placement size key → Sixel sequence
@@ -94,11 +103,15 @@ type gfxRawMsg struct {
 	seq    string
 	done   []string // pending keys painted
 	settle bool
+	// kitty: placements deleted and image ids uploaded by this write
+	gone     []string
+	uploaded []uint32
 }
 
 func newGraphics(getenv func(string) string) *graphics {
 	return &graphics{mode: detectImageMode(getenv), cellW: 10, cellH: 20,
-		pending: map[string]placement{}, cache: map[string]string{}, dirty: map[int][2]int{}}
+		pending: map[string]placement{}, cache: map[string]string{}, dirty: map[int][2]int{},
+		removed: map[string]placement{}, sent: map[uint32]bool{}}
 }
 
 // slot returns the placeholder for a Sixel image, recording it for this frame.
@@ -234,6 +247,9 @@ func (g *graphics) needPaint(frame string, ps []placement) []placement {
 // afterRender schedules a repaint for images the new frame needs.
 func (m *Model) gfxAfterRender(frame string) tea.Cmd {
 	g := m.gfx
+	if g.mode == "kitty" {
+		return m.kittyAfterRender(frame)
+	}
 	if g.mode != "sixel" {
 		return nil
 	}
@@ -268,6 +284,12 @@ func (m *Model) gfxAfterRender(frame string) tea.Cmd {
 func (m *Model) gfxPaint(msg gfxPaintMsg) tea.Cmd {
 	g := m.gfx
 	gen := msg.gen
+	if g.mode == "kitty" {
+		if gen != g.gen {
+			return nil
+		}
+		return m.kittyPaint(gen)
+	}
 	if gen != g.gen {
 		return nil
 	}
@@ -311,6 +333,9 @@ func (m *Model) gfxPaint(msg gfxPaintMsg) tea.Cmd {
 }
 
 func (m *Model) gfxRaw(msg gfxRawMsg) tea.Cmd {
+	if m.gfx.mode == "kitty" {
+		return m.kittyRaw(msg)
+	}
 	g := m.gfx
 	if msg.gen != g.gen || msg.seq == "" {
 		return nil // a newer frame moved things; its own paint follows
@@ -359,12 +384,17 @@ func (g *graphics) setCellSize(w, h int) {
 		return
 	}
 	g.cellW, g.cellH = w, h
+	if g.mode == "kitty" { // image ids include the cell size: drop old placements
+		for _, p := range g.prev {
+			g.removed[p.key()] = p
+		}
+	}
 	g.prev = nil
 }
 
 // cellSizeQuery asks the terminal for its cell size in pixels (reply: CSI 6;h;w t).
 func (g *graphics) cellSizeQuery() tea.Cmd {
-	if g.mode != "sixel" {
+	if g.mode == "blocks" {
 		return nil
 	}
 	return tea.Raw("\x1b[16t")
