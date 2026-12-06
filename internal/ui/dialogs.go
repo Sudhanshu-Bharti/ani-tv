@@ -199,9 +199,9 @@ func (s *settingsModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
 	case "esc", "s", "enter":
 		return nil, nil
 	case "up", "k":
-		s.row = (s.row + 2) % 3
+		s.row = (s.row + s.rows() - 1) % s.rows()
 	case "down", "j":
-		s.row = (s.row + 1) % 3
+		s.row = (s.row + 1) % s.rows()
 	case "left", "h", "right", "l":
 		step := 1
 		if ks == "left" || ks == "h" {
@@ -216,6 +216,8 @@ func (s *settingsModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
 		case 2:
 			set.HighContrast = !set.HighContrast
 			setTheme(set.HighContrast)
+		case 3:
+			set.SkipIntro = !set.SkipIntro
 		}
 		s.m.save()
 	}
@@ -248,15 +250,31 @@ func (s *settingsModal) View(w, h int) string {
 		}
 		return "  " + s2
 	}
-	return strings.Join([]string{
+	rows := []string{
 		titleStyle.Render("Settings"), "",
 		label(0, fmt.Sprintf("%-15s", "Audio")) + opt([]string{audioName(false), audioName(true)}, audio),
 		"",
 		label(1, fmt.Sprintf("%-15s", "Video quality")) + opt(qualities, set.Quality),
 		"",
 		label(2, fmt.Sprintf("%-15s", "High contrast")) + opt([]string{"Off", "On"}, contrast),
-		"", dimStyle.Render("Change audio for one show: press d on its page."),
-	}, "\n")
+	}
+	if s.m.d.CanSkip {
+		skip := "Off"
+		if set.SkipIntro {
+			skip = "On"
+		}
+		rows = append(rows, "", label(3, fmt.Sprintf("%-15s", "Skip intros"))+opt([]string{"Off", "On"}, skip))
+	}
+	rows = append(rows, "", dimStyle.Render("Change audio for one show: press d on its page."))
+	return strings.Join(rows, "\n")
+}
+
+// rows is how many settings are shown (Skip intros needs ani-skip).
+func (s *settingsModal) rows() int {
+	if s.m.d.CanSkip {
+		return 4
+	}
+	return 3
 }
 
 func (s *settingsModal) Hints() string { return "↑↓ choose · ←→ change · esc close" }

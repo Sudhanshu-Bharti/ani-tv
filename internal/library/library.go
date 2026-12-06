@@ -46,6 +46,7 @@ type Settings struct {
 	Dub          bool
 	Quality      string
 	HighContrast bool
+	SkipIntro    bool `json:",omitempty"`
 	Welcomed     bool // first-run welcome was shown
 }
 

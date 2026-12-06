@@ -46,7 +46,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	d := ui.Deps{Lib: lib, AL: anilist.New(cache), Ani: drv, Missing: drv.CheckDeps(), Img: img.NewStore(filepath.Join(cache, "img"))}
+	d := ui.Deps{Lib: lib, AL: anilist.New(cache), Ani: drv, Missing: drv.CheckDeps(), Img: img.NewStore(filepath.Join(cache, "img")),
+		CanSkip: drv.Has("ani-skip")}
 	_, err = tea.NewProgram(ui.New(d)).Run()
 	return err
 }

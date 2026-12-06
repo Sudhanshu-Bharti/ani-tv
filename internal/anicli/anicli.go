@@ -146,12 +146,27 @@ func (d *Driver) Search(ctx context.Context, query string, dub bool) ([]Result, 
 
 // PlayCmd plays one episode in mpv; Run() returns when mpv closes.
 // start > 0 resumes a few seconds before that position.
-func (d *Driver) PlayCmd(query string, index, ep int, dub bool, quality string, start float64) *exec.Cmd {
-	args := []string{"-S", strconv.Itoa(index), "-e", strconv.Itoa(ep), "-q", quality}
-	if dub {
+// PlayOpts says what to play and how.
+type PlayOpts struct {
+	Query   string // the ani-cli search the saved match index belongs to
+	Index   int
+	Ep      int
+	Dub     bool
+	Quality string
+	Start   float64 // > 0: resume a few seconds before this position
+	Skip    bool    // skip intros (needs ani-skip)
+}
+
+func (d *Driver) PlayCmd(o PlayOpts) *exec.Cmd {
+	args := []string{"-S", strconv.Itoa(o.Index), "-e", strconv.Itoa(o.Ep), "-q", o.Quality}
+	if o.Dub {
 		args = append(args, "--dub")
 	}
-	args = append(args, "--exit-after-play", query)
+	if o.Skip {
+		args = append(args, "--skip")
+	}
+	args = append(args, "--exit-after-play", o.Query)
+	start := o.Start
 	env := []string{"ANI_CLI_PLAYER=" + MpvName}
 	if d.PosDir != "" {
 		os.Remove(filepath.Join(d.PosDir, posFile)) // never read a previous play's position
@@ -193,13 +208,21 @@ func (d *Driver) CheckDeps() []string {
 	}
 	var missing []string
 	for _, p := range depNames() {
-		c := exec.Command(d.Shell, "-c", `command -v "$1" >/dev/null`, "sh", p)
-		c.Env = d.env()
-		if c.Run() != nil {
+		if !d.Has(p) {
 			missing = append(missing, p)
 		}
 	}
 	return missing
+}
+
+// Has reports whether a program is on the PATH ani-cli runs with.
+func (d *Driver) Has(name string) bool {
+	if d.Shell == "" {
+		return false
+	}
+	c := exec.Command(d.Shell, "-c", `command -v "$1" >/dev/null`, "sh", name)
+	c.Env = d.env()
+	return c.Run() == nil
 }
 
 // Update runs `ani-cli -U` and returns its last output line.

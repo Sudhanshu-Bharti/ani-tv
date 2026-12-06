@@ -134,7 +134,9 @@ func (m *Model) playWith(p playMsg, mt library.Match) tea.Cmd {
 		text: fmt.Sprintf("Episode %d\n\n", p.Ep) +
 			dimStyle.Render("The video opens in its own window (mpv).\nClose mpv to come back — the episode is then marked as watched.")}
 	start, _ := m.d.Lib.ResumeAt(p.ID, p.Ep)
-	cmd := m.d.Ani.PlayCmd(mt.Query, mt.Index, p.Ep, m.dubFor(p.ID), m.d.Lib.Settings.Quality, start)
+	set := m.d.Lib.Settings
+	cmd := m.d.Ani.PlayCmd(anicli.PlayOpts{Query: mt.Query, Index: mt.Index, Ep: p.Ep, Dub: m.dubFor(p.ID),
+		Quality: set.Quality, Start: start, Skip: set.SkipIntro && m.d.CanSkip})
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	return func() tea.Msg {

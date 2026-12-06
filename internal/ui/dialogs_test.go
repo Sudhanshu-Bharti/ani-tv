@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -57,3 +58,27 @@ func TestNowPlayingLocked(t *testing.T) {
 }
 
 func libPath(d Deps) string { return d.Lib.Path() }
+
+func TestSkipIntroSetting(t *testing.T) {
+	d, _ := testDeps(t)
+	m := send(start(t, d), key("s"))
+	if strings.Contains(view(m), "Skip intros") {
+		t.Fatal("offered Skip intros without ani-skip installed")
+	}
+	d2, fp2 := testDeps(t)
+	d2.CanSkip = true
+	m = send(start(t, d2), key("s"))
+	mustContain(t, m, "Skip intros")
+	for range 3 {
+		m = send(m, key("down"))
+	}
+	m = send(m, key("right"))
+	if !d2.Lib.Settings.SkipIntro {
+		t.Fatal("not turned on")
+	}
+	d2.Lib.Matches[1] = library.Match{Query: "a", Index: 1}
+	send(start(t, d2), playMsg{ID: 1, Title: "A", Titles: []string{"A"}, Ep: 1})
+	if len(fp2.opts) == 0 || !fp2.opts[len(fp2.opts)-1].Skip {
+		t.Fatalf("play did not ask to skip intros: %+v", fp2.opts)
+	}
+}

@@ -23,7 +23,7 @@ import (
 // player is the part of anicli.Driver the UI uses; tests substitute a fake.
 type player interface {
 	Search(ctx context.Context, q string, dub bool) ([]anicli.Result, error)
-	PlayCmd(q string, idx, ep int, dub bool, quality string, start float64) *exec.Cmd
+	PlayCmd(o anicli.PlayOpts) *exec.Cmd
 	// Position is where the last play stopped; ok=false if mpv couldn't say.
 	Position() (pos, dur float64, ok bool)
 	// Update runs ani-cli -U, returning its last line of output.
@@ -36,6 +36,7 @@ type Deps struct {
 	Ani     player
 	Missing []string
 	Img     *img.Store
+	CanSkip bool // ani-skip is installed, so intros can be skipped
 }
 
 // screen is one page. Pages receive every non-key message so async results
