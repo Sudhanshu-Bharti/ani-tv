@@ -182,3 +182,11 @@ func TestFinishedShowKeepsCache(t *testing.T) {
 		t.Fatalf("finished show refetched: hits=%d", hits.Load())
 	}
 }
+
+func TestEpisodeThumb(t *testing.T) {
+	c, _, _ := server(t, 200, `{"data":{"Media":{"id":1,"title":{"romaji":"A"},"streamingEpisodes":[{"title":"Episode 2 - Two","thumbnail":"http://x/2.jpg"}]}}}`)
+	m, _ := c.Get(context.Background(), 1)
+	if m.EpisodeThumb(2) != "http://x/2.jpg" || m.EpisodeThumb(1) != "" {
+		t.Fatalf("got %q %q", m.EpisodeThumb(2), m.EpisodeThumb(1))
+	}
+}

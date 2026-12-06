@@ -101,3 +101,15 @@ func TestDubToggleClearsMatch(t *testing.T) {
 	}
 	mustContain(t, m, "dub")
 }
+
+func TestShowEpisodePreview(t *testing.T) {
+	d, _ := testDeps(t)
+	d.AL = fakeAniListShow(t, `{"data":{"Media":{"id":154587,"title":{"romaji":"Frieren"},"episodes":3,"streamingEpisodes":[{"title":"Episode 1 - The Journey's End","thumbnail":"http://x/t1.jpg"}]}}}`)
+	var m tea.Model = New(d)
+	m = send(m, tea.WindowSizeMsg{Width: 140, Height: 45})
+	m = send(m, openShowMsg{frierenID})
+	if !m.(*Model).requested["http://x/t1.jpg"] {
+		t.Fatal("focused episode's thumbnail not shown")
+	}
+	mustContain(t, m, "Ep 1 · The Journey's End")
+}

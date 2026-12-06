@@ -41,19 +41,31 @@ type Media struct {
 		AiringAt int64 `json:"airingAt"`
 	} `json:"nextAiringEpisode"`
 	StreamingEpisodes []struct {
-		Title string `json:"title"`
+		Title     string `json:"title"`
+		Thumbnail string `json:"thumbnail"`
 	} `json:"streamingEpisodes"` // only filled by Get
 }
 
 // EpisodeTitle returns the title of episode n from "Episode n - Title", or "".
 func (m Media) EpisodeTitle(n int) string {
+	t, _ := m.episode(n)
+	return t
+}
+
+// EpisodeThumb returns episode n's thumbnail URL, or "".
+func (m Media) EpisodeThumb(n int) string {
+	_, u := m.episode(n)
+	return u
+}
+
+func (m Media) episode(n int) (title, thumb string) {
 	prefix := fmt.Sprintf("Episode %d - ", n)
 	for _, e := range m.StreamingEpisodes {
 		if t, ok := strings.CutPrefix(e.Title, prefix); ok {
-			return t
+			return t, e.Thumbnail
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // CurrentSeason is AniList's season for t; December belongs to next year's WINTER.
@@ -117,7 +129,7 @@ func (c *Client) Popular(ctx context.Context, season string, year int) ([]Media,
 }
 
 func (c *Client) Get(ctx context.Context, id int) (Media, error) {
-	q := `query($id:Int){Media(id:$id,type:ANIME){` + fields + ` streamingEpisodes{title}}}`
+	q := `query($id:Int){Media(id:$id,type:ANIME){` + fields + ` streamingEpisodes{title thumbnail}}}`
 	var out struct {
 		Data struct{ Media Media } `json:"data"`
 	}

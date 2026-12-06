@@ -275,7 +275,14 @@ func (s *show) View(w, h int) string {
 	}
 	top = append(top, "", header)
 	listY := lipgloss.Height(strings.Join(top, "\n"))
-	top = append(top, s.episodeList(w, listH-1, listY))
+	const prevW, prevH = 32, 9 // 16:9 thumbnail
+	if thumb := s.media.EpisodeThumb(s.cur + 1); thumb != "" && w >= 110 && listH-1 >= prevH+1 {
+		caption := fmt.Sprintf("Ep %d · %s", s.cur+1, s.media.EpisodeTitle(s.cur+1))
+		preview := s.m.art(thumb, prevW, prevH, true) + "\n" + lipgloss.NewStyle().Bold(true).Render(fit(caption, prevW))
+		top = append(top, lipgloss.JoinHorizontal(lipgloss.Top, s.episodeList(w-prevW-4, listH-1, listY), "   ", preview))
+	} else {
+		top = append(top, s.episodeList(w, listH-1, listY))
+	}
 	return lipgloss.NewStyle().PaddingLeft(1).Render(strings.Join(top, "\n"))
 }
 
