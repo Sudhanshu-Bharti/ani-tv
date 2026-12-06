@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -252,3 +253,47 @@ func audioName(dub bool) string {
 	}
 	return "Japanese + subtitles"
 }
+
+const upNextSecs = 10
+
+type upNextTickMsg struct{}
+
+func upNextTick() tea.Cmd {
+	return tick(time.Second, func(time.Time) tea.Msg { return upNextTickMsg{} })
+}
+
+// upNextModal offers the next episode with a countdown, like streaming sites.
+type upNextModal struct {
+	p    playMsg
+	secs int
+}
+
+func (u *upNextModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
+	play := func() (overlay, tea.Cmd) {
+		p := u.p
+		return nil, func() tea.Msg { return p }
+	}
+	switch msg := msg.(type) {
+	case upNextTickMsg:
+		if u.secs--; u.secs <= 0 {
+			return play()
+		}
+		return u, upNextTick()
+	case tea.KeyPressMsg:
+		switch msg.String() {
+		case "enter", "p":
+			return play()
+		case "esc", "q":
+			return nil, nil
+		}
+	}
+	return u, nil
+}
+
+func (u *upNextModal) View(w, h int) string {
+	return titleStyle.Render("Up next") + "\n\n" +
+		fmt.Sprintf("%s · Episode %d", u.p.Title, u.p.Ep) + "\n\n" +
+		dimStyle.Render(fmt.Sprintf("Starting in %d…", u.secs))
+}
+
+func (u *upNextModal) Hints() string { return "enter play now · esc not now" }

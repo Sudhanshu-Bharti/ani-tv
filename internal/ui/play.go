@@ -102,7 +102,14 @@ func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 		// no report (mpv without Lua) keeps the old rule: closing counts as watched
 		m.d.Lib.MarkWatched(msg.p.ID, msg.p.Title, total, msg.p.Ep, time.Now())
 		m.save()
-		return m.notify(fmt.Sprintf("Watched ep %d ✓", msg.p.Ep))
+		watched := m.notify(fmt.Sprintf("Watched ep %d ✓", msg.p.Ep))
+		if total > 0 && msg.p.Ep < total {
+			next := msg.p
+			next.Ep++
+			m.modal = &upNextModal{p: next, secs: upNextSecs}
+			return tea.Batch(watched, upNextTick())
+		}
+		return watched
 	}
 	return nil
 }

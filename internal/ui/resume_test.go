@@ -2,6 +2,7 @@ package ui
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"ani-tv/internal/library"
@@ -80,4 +81,54 @@ func TestResumeShownOnShowPage(t *testing.T) {
 	d, _ := testDeps(t)
 	d.Lib.SavePosition(frierenID, "Frieren", 28, 1, 600, 1400, t0)
 	mustContain(t, openShow(t, d), "▶ Resume ep 1 · 13:20 left")
+}
+
+func TestUpNextAfterWatched(t *testing.T) {
+	d, fp := testDeps(t)
+	d.Lib.Matches[frierenID] = library.Match{Query: "frieren", Index: 1}
+	m := send(start(t, d), frierenPlay) // ep 1 of 28, plays to the end
+	mustContain(t, m, "Up next", "Episode 2", "10")
+	send(m, key("enter"))
+	if !slices.Equal(fp.played, []string{"frieren#1#1", "frieren#1#2"}) {
+		t.Fatalf("played = %v", fp.played)
+	}
+}
+
+func TestUpNextCountdownPlays(t *testing.T) {
+	d, fp := testDeps(t)
+	d.Lib.Matches[frierenID] = library.Match{Query: "frieren", Index: 1}
+	m := send(start(t, d), frierenPlay)
+	for range 10 {
+		m = send(m, upNextTickMsg{})
+	}
+	if len(fp.played) != 2 {
+		t.Fatalf("countdown did not play next: %v", fp.played)
+	}
+}
+
+func TestUpNextCancel(t *testing.T) {
+	d, fp := testDeps(t)
+	d.Lib.Matches[frierenID] = library.Match{Query: "frieren", Index: 1}
+	m := send(start(t, d), frierenPlay)
+	m = send(m, key("esc"))
+	for range 12 {
+		m = send(m, upNextTickMsg{})
+	}
+	if len(fp.played) != 1 {
+		t.Fatalf("played after cancel: %v", fp.played)
+	}
+}
+
+func TestNoUpNextAfterLastEpisodeOrEarlyQuit(t *testing.T) {
+	d, fp := testDeps(t)
+	d.Lib.Matches[frierenID] = library.Match{Query: "frieren", Index: 1}
+	p := frierenPlay
+	p.Ep = 28
+	if strings.Contains(view(send(start(t, d), p)), "Up next") {
+		t.Fatal("offered an episode past the last one")
+	}
+	fp.pos, fp.dur, fp.posOK = 100, 1400, true
+	if strings.Contains(view(send(start(t, d), frierenPlay)), "Up next") {
+		t.Fatal("offered next after the user stopped midway")
+	}
 }
