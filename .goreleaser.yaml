@@ -92,7 +92,6 @@ winget:
       token: '{{ envOrDefault "WINGET_GITHUB_TOKEN" "" }}'
       pull_request:
         enabled: true
-        check_boxes: true # fill in winget-pkgs' own PR checklist
         base:
           owner: microsoft
           name: winget-pkgs
