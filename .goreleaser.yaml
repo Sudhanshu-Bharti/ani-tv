@@ -27,6 +27,11 @@ archives:
 checksum:
   name_template: checksums.txt
 
+# Re-running a release job (e.g. after fixing a publishing token) replaces the
+# files it already uploaded instead of failing on them.
+release:
+  replace_existing_artifacts: true
+
 # Homebrew (macOS + Linux) and Scoop (Windows) share one repo:
 # github.com/Sudhanshu-Bharti/homebrew-ani-tv (Formula/ani-tv.rb, ani-tv.json at the root).
 # shortcut: `brews` is deprecated in favour of casks (removal only in GoReleaser v3; we pin v2),
