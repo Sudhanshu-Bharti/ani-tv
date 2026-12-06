@@ -21,3 +21,6 @@ jobs:
           args: release --snapshot --clean --skip=publish
         env:
           TAP_GITHUB_TOKEN: unused-in-snapshot
+          # empty = those publishers stay off, as in a release without the secrets
+          WINGET_GITHUB_TOKEN: ""
+          AUR_KEY: ""

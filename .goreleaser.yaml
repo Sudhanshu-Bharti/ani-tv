@@ -94,7 +94,7 @@ winget:
       owner: Sudhanshu-Bharti
       name: winget-pkgs
       branch: "ani-tv-{{ .Version }}"
-      token: '{{ envOrDefault "WINGET_GITHUB_TOKEN" "" }}'
+      token: "{{ .Env.WINGET_GITHUB_TOKEN }}"
       pull_request:
         enabled: true
         base:
@@ -111,7 +111,7 @@ aurs:
     maintainers: ["Sudhanshu Bharti"]
     license: MIT
     disable: '{{ if eq (envOrDefault "AUR_KEY" "") "" }}true{{ else }}false{{ end }}'
-    private_key: '{{ envOrDefault "AUR_KEY" "" }}'
+    private_key: "{{ .Env.AUR_KEY }}"
     git_url: ssh://aur@aur.archlinux.org/ani-tv-bin.git
     depends: [ani-cli, mpv]
     optdepends:
