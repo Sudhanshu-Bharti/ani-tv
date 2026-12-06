@@ -21,11 +21,23 @@ type msgModal struct {
 	locked      bool
 	spin        bool // waiting: show the spinner by the title
 	m           *Model
+	retry       *playMsg // set: offer "u" to update ani-cli and play again
 }
 
 func (d *msgModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
-	if k, ok := msg.(tea.KeyPressMsg); ok && !d.locked && (k.String() == "esc" || k.String() == "enter") {
+	k, ok := msg.(tea.KeyPressMsg)
+	if !ok || d.locked {
+		return d, nil
+	}
+	switch k.String() {
+	case "esc", "enter":
 		return nil, nil
+	case "u":
+		if d.retry != nil && d.m != nil {
+			wait := &msgModal{m: d.m, spin: true, locked: true, title: "Updating ani-cli",
+				text: dimStyle.Render("Fetching the latest version. This takes a few seconds.")}
+			return wait, d.m.updateAniCli(*d.retry)
+		}
 	}
 	return d, nil
 }
@@ -44,6 +56,9 @@ func (d *msgModal) View(w, h int) string {
 }
 
 func (d *msgModal) Hints() string {
+	if d.retry != nil {
+		return "u update ani-cli & try again · esc close"
+	}
 	if d.locked {
 		return "close mpv to come back · ctrl+c force quit"
 	}

@@ -201,3 +201,13 @@ func (d *Driver) CheckDeps() []string {
 	}
 	return missing
 }
+
+// Update runs `ani-cli -U` and returns its last output line.
+func (d *Driver) Update(ctx context.Context) (string, error) {
+	if d.Shell == "" {
+		return "", errors.New("no POSIX shell found to run ani-cli")
+	}
+	out, err := d.cmd(ctx, nil, "-U").CombinedOutput()
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	return strings.TrimSpace(lines[len(lines)-1]), err
+}

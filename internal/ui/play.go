@@ -73,7 +73,9 @@ func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 			if msg.err != nil {
 				text += "\n\n" + msg.err.Error()
 			}
-			m.modal = errModal("Can't play this yet", text)
+			e := errModal("Can't play this yet", text)
+			e.m, e.retry = m, &msg.p
+			m.modal = e
 			return nil
 		}
 		best, sure := match.Best(msg.p.Titles, msg.results)
@@ -82,11 +84,20 @@ func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 			return m.playWith(msg.p, mt)
 		}
 		m.modal = &pickerModal{p: msg.p, query: msg.query, results: msg.results}
+	case updateDoneMsg:
+		if msg.err != nil {
+			m.modal = errModal("Couldn't update ani-cli", strings.TrimSpace(msg.out+"\n\n"+msg.err.Error()))
+			return nil
+		}
+		p := msg.p
+		return tea.Batch(m.notify("ani-cli updated ✓"), func() tea.Msg { return p })
 	case pickedMsg:
 		return tea.Batch(m.playWith(msg.p, msg.mt), m.notify("Matched: "+msg.mt.Title))
 	case playDoneMsg:
 		if msg.Err != nil {
-			m.modal = errModal("Playback failed", "The episode didn't play. Try again, or press r on the show's page if it's the wrong show.\n\nDetails: "+msg.Err.Error())
+			e := errModal("Playback failed", "The episode didn't play. Updating ani-cli often fixes this; if it's the wrong show, press r on the show's page.\n\nDetails: "+msg.Err.Error())
+			e.m, e.retry = m, &msg.p
+			m.modal = e
 			return nil
 		}
 		total := msg.p.Total
@@ -171,4 +182,21 @@ func leftLabel(pos, dur float64) string {
 		return ""
 	}
 	return clock(dur-pos) + " left"
+}
+
+type updateDoneMsg struct {
+	p   playMsg
+	out string
+	err error
+}
+
+// updateAniCli runs ani-cli -U (its video source changes often), then replays p.
+func (m *Model) updateAniCli(p playMsg) tea.Cmd {
+	ani := m.d.Ani
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		out, err := ani.Update(ctx)
+		return updateDoneMsg{p, out, err}
+	}
 }

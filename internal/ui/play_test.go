@@ -2,6 +2,7 @@ package ui
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"errors"
 
 	"slices"
 	"testing"
@@ -111,4 +112,26 @@ func TestCancelledFindIsIgnored(t *testing.T) {
 		t.Fatalf("played after cancel: %v", fp.played)
 	}
 	mustContain(t, m, "esc back") // still on the other show page
+}
+
+func TestUpdateAniCliAndRetry(t *testing.T) {
+	d, fp := testDeps(t)
+	fp.afterUpdate = frierenResults // updating fixes the source
+	m := send(start(t, d), frierenPlay)
+	mustContain(t, m, "No match found", "u update ani-cli")
+	send(m, key("u"))
+	if fp.updates != 1 {
+		t.Fatalf("updates = %d", fp.updates)
+	}
+	if len(fp.played) != 1 {
+		t.Fatalf("did not retry after updating: played=%v searches=%v", fp.played, fp.searches)
+	}
+}
+
+func TestUpdateAniCliFails(t *testing.T) {
+	d, fp := testDeps(t)
+	fp.updateErr = errors.New("exit status 1")
+	m := send(start(t, d), frierenPlay)
+	m = send(m, key("u"))
+	mustContain(t, m, "Couldn't update ani-cli", "patch failed")
 }

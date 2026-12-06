@@ -26,6 +26,8 @@ type player interface {
 	PlayCmd(q string, idx, ep int, dub bool, quality string, start float64) *exec.Cmd
 	// Position is where the last play stopped; ok=false if mpv couldn't say.
 	Position() (pos, dur float64, ok bool)
+	// Update runs ani-cli -U, returning its last line of output.
+	Update(ctx context.Context) (string, error)
 }
 
 type Deps struct {
@@ -294,7 +296,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return cmd
 	case playMsg:
 		return m.startPlay(msg)
-	case findMsg, pickedMsg, playDoneMsg:
+	case findMsg, pickedMsg, playDoneMsg, updateDoneMsg:
 		return m.handlePlay(msg)
 	}
 	// broadcast async results to every live screen

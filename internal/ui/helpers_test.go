@@ -31,9 +31,22 @@ type fakePlayer struct {
 	// position reported after play; zero value = mpv couldn't report (no Lua)
 	pos, dur float64
 	posOK    bool
+	// ani-cli -U: count, failure, and the search results it "fixes"
+	updates     int
+	updateErr   error
+	afterUpdate []anicli.Result
 }
 
 func (f *fakePlayer) Position() (float64, float64, bool) { return f.pos, f.dur, f.posOK }
+
+func (f *fakePlayer) Update(ctx context.Context) (string, error) {
+	f.updates++
+	if f.updateErr != nil {
+		return "patch failed", f.updateErr
+	}
+	f.results = f.afterUpdate
+	return "Script has been updated", nil
+}
 
 func (f *fakePlayer) Search(ctx context.Context, q string, dub bool) ([]anicli.Result, error) {
 	f.searches = append(f.searches, q)
