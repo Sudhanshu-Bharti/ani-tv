@@ -22,6 +22,7 @@ type msgModal struct {
 	spin        bool // waiting: show the spinner by the title
 	m           *Model
 	retry       *playMsg // set: offer "u" to update ani-cli and play again
+	copyText    string   // set: "c" copies it to the clipboard
 }
 
 func (d *msgModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
@@ -32,6 +33,10 @@ func (d *msgModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
 	switch k.String() {
 	case "esc", "enter":
 		return nil, nil
+	case "c":
+		if d.copyText != "" && d.m != nil {
+			return d, tea.Batch(tea.SetClipboard(d.copyText), d.m.notify("Copied · paste it into a terminal"))
+		}
 	case "u":
 		if d.retry != nil && d.m != nil {
 			wait := &msgModal{m: d.m, spin: true, locked: true, title: "Updating ani-cli",
@@ -56,6 +61,9 @@ func (d *msgModal) View(w, h int) string {
 }
 
 func (d *msgModal) Hints() string {
+	if d.copyText != "" {
+		return "c copy the command · esc close"
+	}
 	if d.retry != nil {
 		return "u update ani-cli & try again · esc close"
 	}

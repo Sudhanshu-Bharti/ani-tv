@@ -42,6 +42,11 @@ type Deps struct {
 	// CanDownload: yt-dlp or ffmpeg is installed. DownloadDir: where episodes go.
 	CanDownload bool
 	DownloadDir string
+	// Update notice: running version, how to ask for the latest, how to upgrade
+	// ("" = manual download). A nil LatestRelease skips the check.
+	Version       string
+	LatestRelease func(context.Context) (string, error)
+	UpgradeCmd    string
 }
 
 // screen is one page. Pages receive every non-key message so async results
@@ -89,6 +94,7 @@ type Model struct {
 	status      string          // last error worth showing (e.g. save failed)
 	pending     overlay         // "Finding…" dialog awaiting ani-cli results
 	downloading map[string]bool // "id#ep" being saved in the background
+	newVersion  string          // a newer release tag, once known
 
 	modal     overlay
 	modalBox  [4]int // x, y, w, h of the open dialog, for clicks
@@ -125,7 +131,7 @@ func (m *Model) Init() tea.Cmd {
 	if len(m.d.Missing) > 0 {
 		return nil
 	}
-	return tea.Batch(loadTrending(m.d.AL), loadPopular(m.d.AL), m.gfx.cellSizeQuery())
+	return tea.Batch(loadTrending(m.d.AL), loadPopular(m.d.AL), m.gfx.cellSizeQuery(), m.checkUpdate())
 }
 
 func (m *Model) save() {
@@ -287,6 +293,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case uv.CellSizeEvent:
 		m.gfx.setCellSize(msg.Width, msg.Height)
 		return nil
+	case latestMsg:
+		return m.onLatest(msg)
 	case imgLoadedMsg:
 		return nil // re-render picks the image up
 	case tea.WindowSizeMsg:
@@ -369,6 +377,12 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			return m.switchNav(int(ks[0] - '1'))
 		case "/":
 			return m.switchNav(1)
+		case "U":
+			if m.newVersion != "" {
+				m.modal = &msgModal{m: m, title: "ani-tv " + m.newVersion + " is out", text: upgradeText(m.d.UpgradeCmd),
+					copyText: m.d.UpgradeCmd}
+			}
+			return nil
 		case "?":
 			m.modal = helpModal{}
 			return nil
@@ -425,6 +439,9 @@ func (m *Model) render() string {
 	right := dimStyle.Render(audioName(m.d.Lib.Settings.Dub)+" · "+m.d.Lib.Settings.Quality+" quality") + "  " + keycaps("? help", 20) + " "
 	if lipgloss.Width(left)+lipgloss.Width(names)+lipgloss.Width(right) >= w {
 		right = keycaps("? help", 20) + " " // narrow window: the audio/quality status goes first
+	}
+	if m.newVersion != "" {
+		right = selStyle.Render("⬆ "+m.newVersion+" out") + " " + keycaps("U", 6) + "  " + right
 	}
 	gap := max(1, w-lipgloss.Width(left)-lipgloss.Width(names)-lipgloss.Width(right))
 	header := left + names + strings.Repeat(" ", gap) + right

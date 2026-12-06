@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"ani-tv/internal/img"
 	"ani-tv/internal/library"
 	"ani-tv/internal/ui"
+	"ani-tv/internal/updates"
 )
 
 // version is set at release time by GoReleaser (-X main.version=...).
@@ -50,7 +52,15 @@ func run() error {
 	d := ui.Deps{Lib: lib, AL: anilist.New(cache), Ani: drv, Missing: drv.CheckDeps(), Img: img.NewStore(filepath.Join(cache, "img")),
 		CanSkip:     drv.Has("ani-skip"),
 		CanDownload: drv.Has("yt-dlp") || drv.Has("ffmpeg"),
-		DownloadDir: downloadDir()}
+		DownloadDir: downloadDir(),
+		Version:     version,
+		LatestRelease: func(ctx context.Context) (string, error) {
+			return updates.Latest(ctx, updates.LatestURL, filepath.Join(cache, "latest-release.txt"))
+		},
+	}
+	if exe, err := os.Executable(); err == nil {
+		d.UpgradeCmd = updates.Command(exe)
+	}
 	_, err = tea.NewProgram(ui.New(d)).Run()
 	return err
 }
