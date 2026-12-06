@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -47,7 +48,22 @@ func run() error {
 		return err
 	}
 	d := ui.Deps{Lib: lib, AL: anilist.New(cache), Ani: drv, Missing: drv.CheckDeps(), Img: img.NewStore(filepath.Join(cache, "img")),
-		CanSkip: drv.Has("ani-skip")}
+		CanSkip:     drv.Has("ani-skip"),
+		CanDownload: drv.Has("yt-dlp") || drv.Has("ffmpeg"),
+		DownloadDir: downloadDir()}
 	_, err = tea.NewProgram(ui.New(d)).Run()
 	return err
+}
+
+// downloadDir is ~/Videos/ani-tv (~/Movies/ani-tv on macOS), where people look for videos.
+func downloadDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "ani-tv-downloads"
+	}
+	videos := "Videos"
+	if runtime.GOOS == "darwin" {
+		videos = "Movies"
+	}
+	return filepath.Join(home, videos, "ani-tv")
 }

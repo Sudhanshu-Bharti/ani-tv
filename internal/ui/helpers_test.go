@@ -33,12 +33,31 @@ type fakePlayer struct {
 	pos, dur float64
 	posOK    bool
 	// ani-cli -U: count, failure, and the search results it "fixes"
-	updates     int
-	updateErr   error
-	afterUpdate []anicli.Result
+	updates      int
+	updateErr    error
+	afterUpdate  []anicli.Result
+	downloads    []string // download dirs requested
+	downloadFail bool
+	filePlays    []string // local files played
 }
 
 func (f *fakePlayer) Position() (float64, float64, bool) { return f.pos, f.dur, f.posOK }
+
+// DownloadCmd "downloads" by creating the file ani-cli would have saved.
+func (f *fakePlayer) DownloadCmd(o anicli.PlayOpts, dir string) *exec.Cmd {
+	f.downloads = append(f.downloads, dir)
+	if f.downloadFail {
+		return exec.Command("ani-tv-no-such-program")
+	}
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, fmt.Sprintf("Show Episode %d.mp4", o.Ep)), []byte("video"), 0o644)
+	return exec.Command(os.Args[0], "-test.run=^$")
+}
+
+func (f *fakePlayer) PlayFileCmd(path string, start float64, title string) *exec.Cmd {
+	f.filePlays = append(f.filePlays, path)
+	return exec.Command(os.Args[0], "-test.run=^$")
+}
 
 func (f *fakePlayer) Update(ctx context.Context) (string, error) {
 	f.updates++

@@ -78,8 +78,11 @@ func (s *show) title() string {
 	return ""
 }
 
-func (s *show) play(ep int) tea.Cmd {
-	p := playMsg{
+func (s *show) play(ep int) tea.Cmd { return s.playOrSave(ep, false) }
+
+// playOrSave plays episode ep, or downloads it when save is set.
+func (s *show) playOrSave(ep int, save bool) tea.Cmd {
+	p := playMsg{Download: save,
 		ID: s.id, Title: s.title(), Total: s.media.Episodes, Ep: ep,
 		Titles: []string{s.media.Title.Romaji, s.media.Title.English},
 	}
@@ -141,6 +144,8 @@ func (s *show) Update(msg tea.Msg) (screen, tea.Cmd) {
 			return s, s.play(s.cur + 1)
 		case "p":
 			return s, s.play(s.next())
+		case "D":
+			return s, s.playOrSave(s.cur+1, true)
 		case "w":
 			lib.ToggleWatchLater(s.id, s.title())
 			lib.SetArt(s.id, s.media.CoverImage.Large, s.media.CoverImage.Color)
@@ -316,6 +321,12 @@ func (s *show) episodeList(w, h, oy int) string {
 		case ep == next:
 			mark = selStyle.Render("▶ ")
 		}
+		switch {
+		case s.m.downloading[dlKey(s.id, ep)]:
+			t = "… " + t
+		case s.m.d.Lib.DownloadPath(s.id, ep) != "":
+			t = "⤓ " + t
+		}
 		line := fmt.Sprintf("%3d   %s", ep, fit(t, max(10, w-12)))
 		if i == s.cur {
 			line = selStyle.Reverse(true).Render(line)
@@ -333,5 +344,5 @@ func (s *show) Hints() string {
 	if s.going {
 		return "type a number · enter go · esc cancel"
 	}
-	return "esc back · ↑↓ episode · enter play · p next · g go to ep · w My List · d audio · r wrong show · J/K summary"
+	return "esc back · ↑↓ episode · enter play · p next · g go to ep · w My List · D download · d audio · r wrong show · J/K summary"
 }

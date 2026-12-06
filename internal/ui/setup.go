@@ -44,3 +44,14 @@ func setupView(missing []string, w int, copied bool) string {
 	b.WriteString(dimStyle.Render("When it's done, start ani-tv again.  q quit"))
 	return lipgloss.NewStyle().Width(w).Padding(1, 2).Render(b.String())
 }
+
+// downloadHint says how to get a downloader on this OS.
+func downloadHint(goos string) string {
+	switch goos {
+	case "windows":
+		return "Downloads need yt-dlp (or ffmpeg). Open PowerShell and run:\n  scoop install yt-dlp\nThen try again."
+	case "darwin":
+		return "Downloads need yt-dlp (or ffmpeg). Open Terminal and run:\n  brew install yt-dlp\nThen try again."
+	}
+	return "Downloads need yt-dlp (or ffmpeg). Install it with your package manager, then try again."
+}

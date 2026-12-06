@@ -94,10 +94,13 @@ If you prefer the keyboard:
 | `w` | Add to or remove from My List |
 | `p` | Play the next episode (details page) |
 | `g` | Go to an episode number (details page) |
+| `D` | Download the selected episode to watch offline (details page) |
 | `d` | Switch between Japanese audio with subtitles and English dub |
 | `r` | The wrong show played: pick the right one next time |
+| `g` / `y` | Browse by genre / season (Search, after leaving the text box) |
+| `u` | Update ani-cli and try again (when a show won't play) |
 | `f` | Filter My List by name |
-| `s` | Settings: audio, video quality, high contrast |
+| `s` | Settings: audio, video quality, high contrast, skip intros |
 | `?` | Show every key |
 | `Esc` | Back |
 | `q` | Quit |
@@ -116,6 +119,16 @@ at least 80×24.
 10-second countdown: press Enter to start it now or Esc to stop. Shows you follow get
 a "● New ep" badge when an episode you haven't seen came out in the last week.
 Rewatching an old episode doesn't move your place back.
+
+**Downloads.** Press `D` on a show's page to save an episode for offline watching. It
+downloads in the background to `Videos/ani-tv/<show>/` (`Movies/ani-tv` on macOS), gets
+a ⤓ in the episode list, and from then on plays from the file, even without internet.
+Downloads need `yt-dlp` or `ffmpeg` (`scoop install yt-dlp` / `brew install yt-dlp`).
+
+**Skipping intros.** If `ani-skip` is installed, Settings shows a "Skip intros" switch.
+
+**When a show won't play.** ani-cli's video source changes often. The error message
+offers `u` to update ani-cli and try again, without leaving the app.
 
 **Picking up where you left off.** Close mpv partway through an episode and ani-tv
 remembers the spot: Home shows "▶ Resume ep 4 · 13:20 left" and playback starts just

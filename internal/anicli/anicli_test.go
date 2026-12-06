@@ -178,3 +178,43 @@ func TestPlaySkipIntro(t *testing.T) {
 		t.Fatalf("skip without asking: %q", args)
 	}
 }
+
+func TestDownloadCmd(t *testing.T) {
+	d := &Driver{Shell: "sh", FakeDir: t.TempDir()}
+	dir := filepath.Join(t.TempDir(), "My Show", "Episode 3")
+	c := d.DownloadCmd(PlayOpts{Query: "my show", Index: 2, Ep: 3, Quality: "720p", Dub: true}, dir)
+	want := []string{"-d", "-S", "2", "-e", "3", "-q", "720p", "--dub", "my show"}
+	if !slices.Equal(c.Args[len(c.Args)-len(want):], want) {
+		t.Fatalf("args = %q", c.Args)
+	}
+	if envVal(c.Env, "ANI_CLI_DOWNLOAD_DIR") != dir || envVal(c.Env, "ANI_CLI_TMP_DIR") != dir {
+		t.Fatalf("dirs not set: %q", c.Env)
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatal("download dir not created")
+	}
+}
+
+func TestPlayFileCmd(t *testing.T) {
+	dir := t.TempDir()
+	d := &Driver{Shell: "sh", FakeDir: dir, PosDir: dir}
+	c := d.PlayFileCmd(`C:\Videos\My Show\Episode 3\My Show Episode 3.mp4`, 600, "My Show Episode 3")
+	args := strings.Join(c.Args, "\n")
+	for _, want := range []string{"--start=595", "--script=", "--force-media-title=My Show Episode 3", `C:\Videos\My Show\Episode 3\My Show Episode 3.mp4`} {
+		if !strings.Contains(args, want) {
+			t.Fatalf("args missing %q:\n%s", want, args)
+		}
+	}
+}
+
+func TestFindVideo(t *testing.T) {
+	dir := t.TempDir()
+	if _, ok := FindVideo(dir); ok {
+		t.Fatal("empty dir has no video")
+	}
+	os.WriteFile(filepath.Join(dir, "x.vtt"), []byte("subs"), 0o644)
+	os.WriteFile(filepath.Join(dir, "Show Episode 1.mp4"), []byte("video"), 0o644)
+	if p, ok := FindVideo(dir); !ok || filepath.Base(p) != "Show Episode 1.mp4" {
+		t.Fatalf("got %q %v", p, ok)
+	}
+}

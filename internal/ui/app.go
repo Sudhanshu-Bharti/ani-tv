@@ -28,6 +28,8 @@ type player interface {
 	Position() (pos, dur float64, ok bool)
 	// Update runs ani-cli -U, returning its last line of output.
 	Update(ctx context.Context) (string, error)
+	DownloadCmd(o anicli.PlayOpts, dir string) *exec.Cmd
+	PlayFileCmd(path string, start float64, title string) *exec.Cmd
 }
 
 type Deps struct {
@@ -37,6 +39,9 @@ type Deps struct {
 	Missing []string
 	Img     *img.Store
 	CanSkip bool // ani-skip is installed, so intros can be skipped
+	// CanDownload: yt-dlp or ffmpeg is installed. DownloadDir: where episodes go.
+	CanDownload bool
+	DownloadDir string
 }
 
 // screen is one page. Pages receive every non-key message so async results
@@ -59,6 +64,8 @@ type playMsg struct {
 	Titles []string // ani-cli search order: romaji, then English
 	Total  int      // 0 = unknown
 	Ep     int
+	// Download saves the episode instead of playing it (same matching flow).
+	Download bool
 }
 
 type playDoneMsg struct {
@@ -74,13 +81,14 @@ type popMsg struct{}
 var navNames = []string{"Home", "Search", "My List"}
 
 type Model struct {
-	d       Deps
-	w, h    int
-	nav     int
-	roots   []screen
-	stack   []screen // pages opened on top of the current nav root
-	status  string   // last error worth showing (e.g. save failed)
-	pending overlay  // "Finding…" dialog awaiting ani-cli results
+	d           Deps
+	w, h        int
+	nav         int
+	roots       []screen
+	stack       []screen        // pages opened on top of the current nav root
+	status      string          // last error worth showing (e.g. save failed)
+	pending     overlay         // "Finding…" dialog awaiting ani-cli results
+	downloading map[string]bool // "id#ep" being saved in the background
 
 	modal     overlay
 	modalBox  [4]int // x, y, w, h of the open dialog, for clicks
@@ -97,7 +105,7 @@ type Model struct {
 
 func New(d Deps) *Model {
 	m := &Model{d: d, want: map[string]bool{}, requested: map[string]bool{}, gfx: newGraphics(os.Getenv),
-		spin: spinner.New(spinner.WithSpinner(spinner.MiniDot))}
+		spin: spinner.New(spinner.WithSpinner(spinner.MiniDot)), downloading: map[string]bool{}}
 	setTheme(d.Lib != nil && d.Lib.Settings.HighContrast)
 	if d.Lib != nil && !d.Lib.Settings.Welcomed && len(d.Missing) == 0 {
 		m.modal = &welcomeModal{m: m}
@@ -297,7 +305,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return cmd
 	case playMsg:
 		return m.startPlay(msg)
-	case findMsg, pickedMsg, playDoneMsg, updateDoneMsg:
+	case findMsg, pickedMsg, playDoneMsg, updateDoneMsg, downloadDoneMsg:
 		return m.handlePlay(msg)
 	}
 	// broadcast async results to every live screen

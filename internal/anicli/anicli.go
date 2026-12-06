@@ -183,10 +183,7 @@ func (d *Driver) PlayCmd(o PlayOpts) *exec.Cmd {
 // Position reports where the last play stopped, consuming the report.
 // ok is false when mpv couldn't run the script (e.g. built without Lua).
 func (d *Driver) Position() (pos, dur float64, ok bool) {
-	if d.PosDir == "" {
-		return 0, 0, false
-	}
-	path := filepath.Join(d.PosDir, posFile)
+	path := filepath.Join(d.posDir(), posFile)
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return 0, 0, false
@@ -233,4 +230,55 @@ func (d *Driver) Update(ctx context.Context) (string, error) {
 	out, err := d.cmd(ctx, nil, "-U").CombinedOutput()
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	return strings.TrimSpace(lines[len(lines)-1]), err
+}
+
+// DownloadCmd saves one episode into dir (created if missing). ani-cli needs
+// yt-dlp or ffmpeg for this, and writes temp files to ANI_CLI_TMP_DIR.
+func (d *Driver) DownloadCmd(o PlayOpts, dir string) *exec.Cmd {
+	os.MkdirAll(dir, 0o755)
+	args := []string{"-d", "-S", strconv.Itoa(o.Index), "-e", strconv.Itoa(o.Ep), "-q", o.Quality}
+	if o.Dub {
+		args = append(args, "--dub")
+	}
+	args = append(args, o.Query)
+	return d.cmd(context.Background(), []string{"ANI_CLI_DOWNLOAD_DIR=" + dir, "ANI_CLI_TMP_DIR=" + dir}, args...)
+}
+
+// PlayFileCmd plays a downloaded file in mpv directly (no ani-cli, works
+// offline). Run() returns when mpv closes; Position() then reports the spot.
+func (d *Driver) PlayFileCmd(path string, start float64, title string) *exec.Cmd {
+	dir := d.posDir()
+	os.Remove(filepath.Join(dir, posFile))
+	// argv, not a flag string, so paths with spaces are fine here
+	args := []string{"--script=" + filepath.Join(dir, "resume.lua"),
+		"--script-opts=anitv-out=" + filepath.Join(dir, posFile), "--force-media-title=" + title}
+	if start > 0 {
+		args = append(args, "--start="+strconv.Itoa(max(0, int(start)-5)))
+	}
+	c := exec.Command(d.Shell, append([]string{"-c", `exec "$0" "$@"`, MpvName}, append(args, path)...)...)
+	c.Env = d.env()
+	c.Stdin = nil
+	return c
+}
+
+// FindVideo returns the video file ani-cli saved in dir.
+func FindVideo(dir string) (string, bool) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", false
+	}
+	for _, e := range entries {
+		if ext := strings.ToLower(filepath.Ext(e.Name())); !e.IsDir() && (ext == ".mp4" || ext == ".mkv") {
+			return filepath.Join(dir, e.Name()), true
+		}
+	}
+	return "", false
+}
+
+// posDir is where the resume script and its report live.
+func (d *Driver) posDir() string {
+	if d.PosDir != "" {
+		return d.PosDir
+	}
+	return d.FakeDir
 }

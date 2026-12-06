@@ -191,3 +191,16 @@ func TestRewatchKeepsPlace(t *testing.T) {
 		t.Fatalf("NextEp = %d, want 10", l.NextEp(1))
 	}
 }
+
+func TestDownloads(t *testing.T) {
+	l, p := newLib(t)
+	if l.DownloadPath(1, 3) != "" {
+		t.Fatal("nothing downloaded yet")
+	}
+	l.SetDownload(1, "A", 3, "/v/A/Episode 3/A Episode 3.mp4")
+	l.Save()
+	l2, _ := Load(p)
+	if l2.DownloadPath(1, 3) != "/v/A/Episode 3/A Episode 3.mp4" || l2.DownloadPath(1, 4) != "" {
+		t.Fatal("download not remembered")
+	}
+}

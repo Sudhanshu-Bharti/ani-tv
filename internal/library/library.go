@@ -26,6 +26,25 @@ type Show struct {
 	ResumeEp  int     `json:",omitempty"`
 	ResumeAt  float64 `json:",omitempty"`
 	ResumeDur float64 `json:",omitempty"`
+	// Downloads maps episode number to the saved video file.
+	Downloads map[int]string `json:",omitempty"`
+}
+
+// SetDownload remembers where an episode was saved.
+func (l *Library) SetDownload(id int, title string, ep int, path string) {
+	s := l.show(id, title)
+	if s.Downloads == nil {
+		s.Downloads = map[int]string{}
+	}
+	s.Downloads[ep] = path
+}
+
+// DownloadPath is the saved file for an episode, or "".
+func (l *Library) DownloadPath(id, ep int) string {
+	if s := l.Shows[id]; s != nil {
+		return s.Downloads[ep]
+	}
+	return ""
 }
 
 type Match struct {

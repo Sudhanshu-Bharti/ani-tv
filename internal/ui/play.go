@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -36,6 +39,19 @@ func (m *Model) coverOf(id int) string {
 }
 
 func (m *Model) startPlay(p playMsg) tea.Cmd {
+	switch {
+	case !p.Download:
+		if path := m.downloadedFile(p); path != "" {
+			return m.playFile(p, path)
+		}
+	case !m.d.CanDownload:
+		m.modal = errModal("Downloads need yt-dlp or ffmpeg", downloadHint(runtime.GOOS))
+		return nil
+	case m.downloading[dlKey(p.ID, p.Ep)]:
+		return m.notify(fmt.Sprintf("Already downloading ep %d", p.Ep))
+	case m.downloadedFile(p) != "":
+		return m.notify(fmt.Sprintf("Ep %d is already downloaded", p.Ep))
+	}
 	m.pending = &msgModal{m: m, spin: true, title: "Finding " + p.Title,
 		text: fmt.Sprintf("Episode %d\n\n", p.Ep) + dimStyle.Render("Looking for a stream. This can take a few seconds.\nesc to cancel")}
 	m.modal = m.pending
@@ -84,6 +100,20 @@ func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 			return m.playWith(msg.p, mt)
 		}
 		m.modal = &pickerModal{p: msg.p, query: msg.query, results: msg.results}
+	case downloadDoneMsg:
+		delete(m.downloading, dlKey(msg.p.ID, msg.p.Ep))
+		path, ok := anicli.FindVideo(msg.dir)
+		if msg.err != nil || !ok {
+			detail := "ani-cli finished without saving a video."
+			if msg.err != nil {
+				detail = msg.err.Error()
+			}
+			m.modal = errModal("Download failed", fmt.Sprintf("Episode %d of %s didn't download.\n\nDetails: %s", msg.p.Ep, msg.p.Title, detail))
+			return nil
+		}
+		m.d.Lib.SetDownload(msg.p.ID, msg.p.Title, msg.p.Ep, path)
+		m.save()
+		return m.notify(fmt.Sprintf("Downloaded ep %d ⤓", msg.p.Ep))
 	case updateDoneMsg:
 		if msg.err != nil {
 			m.modal = errModal("Couldn't update ani-cli", strings.TrimSpace(msg.out+"\n\n"+msg.err.Error()))
@@ -129,6 +159,9 @@ func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 func (m *Model) playWith(p playMsg, mt library.Match) tea.Cmd {
 	m.d.Lib.Matches[p.ID] = mt
 	m.save()
+	if p.Download {
+		return m.startDownload(p, mt)
+	}
 	m.modal = &msgModal{m: m, locked: true, cover: m.coverOf(p.ID),
 		title: "▶ Playing " + p.Title,
 		text: fmt.Sprintf("Episode %d\n\n", p.Ep) +
@@ -200,5 +233,68 @@ func (m *Model) updateAniCli(p playMsg) tea.Cmd {
 		defer cancel()
 		out, err := ani.Update(ctx)
 		return updateDoneMsg{p, out, err}
+	}
+}
+
+type downloadDoneMsg struct {
+	p   playMsg
+	dir string
+	err error
+}
+
+func dlKey(id, ep int) string { return fmt.Sprintf("%d#%d", id, ep) }
+
+// downloadedFile is the saved video for p, if it's still on disk.
+func (m *Model) downloadedFile(p playMsg) string {
+	path := m.d.Lib.DownloadPath(p.ID, p.Ep)
+	if path == "" {
+		return ""
+	}
+	if _, err := os.Stat(path); err != nil {
+		return "" // moved or deleted: stream instead
+	}
+	return path
+}
+
+// episodeDir is Videos/ani-tv/<Show>/Episode N.
+func (m *Model) episodeDir(p playMsg) string {
+	name := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`<>:"/\|?*`, r) {
+			return '_'
+		}
+		return r
+	}, p.Title)
+	return filepath.Join(m.d.DownloadDir, strings.TrimSpace(name), fmt.Sprintf("Episode %d", p.Ep))
+}
+
+// startDownload saves an episode in the background; the UI stays usable.
+func (m *Model) startDownload(p playMsg, mt library.Match) tea.Cmd {
+	m.modal = nil
+	m.downloading[dlKey(p.ID, p.Ep)] = true
+	dir := m.episodeDir(p)
+	cmd := m.d.Ani.DownloadCmd(anicli.PlayOpts{Query: mt.Query, Index: mt.Index, Ep: p.Ep, Dub: m.dubFor(p.ID),
+		Quality: m.d.Lib.Settings.Quality}, dir)
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	run := func() tea.Msg {
+		err := cmd.Run()
+		if err != nil {
+			if l := lastLine(out.String()); l != "" {
+				err = fmt.Errorf("%s (%w)", l, err)
+			}
+		}
+		return downloadDoneMsg{p, dir, err}
+	}
+	return tea.Batch(m.notify(fmt.Sprintf("Downloading ep %d in the background…", p.Ep)), run)
+}
+
+// playFile plays a downloaded episode directly in mpv (offline).
+func (m *Model) playFile(p playMsg, path string) tea.Cmd {
+	m.modal = &msgModal{m: m, locked: true, cover: m.coverOf(p.ID), title: "▶ Playing " + p.Title,
+		text: fmt.Sprintf("Episode %d · downloaded\n\n", p.Ep) + dimStyle.Render("Close mpv to come back.")}
+	start, _ := m.d.Lib.ResumeAt(p.ID, p.Ep)
+	cmd := m.d.Ani.PlayFileCmd(path, start, fmt.Sprintf("%s Episode %d", p.Title, p.Ep))
+	return func() tea.Msg {
+		return playDoneMsg{ID: p.ID, Ep: p.Ep, Err: cmd.Run(), p: p}
 	}
 }
