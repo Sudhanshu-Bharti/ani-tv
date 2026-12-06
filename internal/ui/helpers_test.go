@@ -26,16 +26,23 @@ type fakePlayer struct {
 	results  []anicli.Result
 	searches []string
 	played   []string // "query#index#ep"
+	starts   []float64
 	fail     bool
+	// position reported after play; zero value = mpv couldn't report (no Lua)
+	pos, dur float64
+	posOK    bool
 }
+
+func (f *fakePlayer) Position() (float64, float64, bool) { return f.pos, f.dur, f.posOK }
 
 func (f *fakePlayer) Search(ctx context.Context, q string, dub bool) ([]anicli.Result, error) {
 	f.searches = append(f.searches, q)
 	return f.results, nil
 }
 
-func (f *fakePlayer) PlayCmd(q string, idx, ep int, dub bool, quality string) *exec.Cmd {
+func (f *fakePlayer) PlayCmd(q string, idx, ep int, dub bool, quality string, start float64) *exec.Cmd {
 	f.played = append(f.played, fmt.Sprintf("%s#%d#%d", q, idx, ep))
+	f.starts = append(f.starts, start)
 	if f.fail {
 		return exec.Command("ani-tv-no-such-program")
 	}

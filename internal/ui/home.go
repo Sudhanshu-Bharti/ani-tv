@@ -295,6 +295,9 @@ func (h *home) hero(c card, cw bool, w, ox, oy int) string {
 	play := fmt.Sprintf("▶ Play ep %d", lib.NextEp(c.ID))
 	if cw {
 		play = fmt.Sprintf("▶ Resume ep %d", lib.NextEp(c.ID))
+		if l := leftLabel(lib.ResumeAt(c.ID, lib.NextEp(c.ID))); l != "" {
+			play += " · " + l
+		}
 	}
 	list := "+ My List"
 	if lib.InWatchLater(c.ID) {

@@ -4,7 +4,9 @@ package anicli
 
 import (
 	"context"
+	_ "embed"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,7 +48,15 @@ func ParseMenu(s string) []Result {
 type Driver struct {
 	Shell   string
 	FakeDir string
+	// PosDir holds the mpv resume script and its position file. It must have
+	// no spaces (ani-cli word-splits player flags); "" turns resume off.
+	PosDir string
 }
+
+//go:embed resume.lua
+var resumeLua []byte
+
+const posFile = "position.txt"
 
 const fakeRofi = "#!/bin/sh\ncat > \"$ANI_TV_MENU_OUT\"\n"
 
@@ -61,6 +71,10 @@ func NewDriver(cacheDir string) (*Driver, error) {
 	if err := os.WriteFile(filepath.Join(d.FakeDir, "rofi"), []byte(fakeRofi), 0o755); err != nil {
 		return nil, err
 	}
+	if err := os.WriteFile(filepath.Join(d.FakeDir, "resume.lua"), resumeLua, 0o644); err != nil {
+		return nil, err
+	}
+	d.PosDir = noSpacePath(d.FakeDir)
 	return d, nil
 }
 
@@ -131,13 +145,42 @@ func (d *Driver) Search(ctx context.Context, query string, dub bool) ([]Result, 
 }
 
 // PlayCmd plays one episode in mpv; Run() returns when mpv closes.
-func (d *Driver) PlayCmd(query string, index, ep int, dub bool, quality string) *exec.Cmd {
+// start > 0 resumes a few seconds before that position.
+func (d *Driver) PlayCmd(query string, index, ep int, dub bool, quality string, start float64) *exec.Cmd {
 	args := []string{"-S", strconv.Itoa(index), "-e", strconv.Itoa(ep), "-q", quality}
 	if dub {
 		args = append(args, "--dub")
 	}
 	args = append(args, "--exit-after-play", query)
-	return d.cmd(context.Background(), []string{"ANI_CLI_PLAYER=" + MpvName}, args...)
+	env := []string{"ANI_CLI_PLAYER=" + MpvName}
+	if d.PosDir != "" {
+		os.Remove(filepath.Join(d.PosDir, posFile)) // never read a previous play's position
+		dir := filepath.ToSlash(d.PosDir)
+		flags := "--script=" + dir + "/resume.lua --script-opts=anitv-out=" + dir + "/" + posFile
+		if start > 0 {
+			flags += " --start=" + strconv.Itoa(max(0, int(start)-5))
+		}
+		env = append(env, "ANI_CLI_PLAYER_FLAGS="+flags)
+	}
+	return d.cmd(context.Background(), env, args...)
+}
+
+// Position reports where the last play stopped, consuming the report.
+// ok is false when mpv couldn't run the script (e.g. built without Lua).
+func (d *Driver) Position() (pos, dur float64, ok bool) {
+	if d.PosDir == "" {
+		return 0, 0, false
+	}
+	path := filepath.Join(d.PosDir, posFile)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0, 0, false
+	}
+	os.Remove(path)
+	if n, _ := fmt.Sscanf(string(b), "%g %g", &pos, &dur); n != 2 {
+		return 0, 0, false
+	}
+	return pos, dur, true
 }
 
 // depNames are checked under the exact names ani-cli will run.

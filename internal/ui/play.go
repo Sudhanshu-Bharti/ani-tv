@@ -93,9 +93,15 @@ func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 		if total == 0 {
 			total = m.d.Lib.Matches[msg.p.ID].Episodes
 		}
+		m.modal = nil
+		if pos, dur, ok := m.d.Ani.Position(); ok && unfinished(pos, dur) {
+			m.d.Lib.SavePosition(msg.p.ID, msg.p.Title, total, msg.p.Ep, pos, dur, time.Now())
+			m.save()
+			return m.notify(fmt.Sprintf("Saved ep %d at %s · resume anytime", msg.p.Ep, clock(pos)))
+		}
+		// no report (mpv without Lua) keeps the old rule: closing counts as watched
 		m.d.Lib.MarkWatched(msg.p.ID, msg.p.Title, total, msg.p.Ep, time.Now())
 		m.save()
-		m.modal = nil
 		return m.notify(fmt.Sprintf("Watched ep %d ✓", msg.p.Ep))
 	}
 	return nil
@@ -109,7 +115,8 @@ func (m *Model) playWith(p playMsg, mt library.Match) tea.Cmd {
 		title: "▶ Playing " + p.Title,
 		text: fmt.Sprintf("Episode %d\n\n", p.Ep) +
 			dimStyle.Render("The video opens in its own window (mpv).\nClose mpv to come back — the episode is then marked as watched.")}
-	cmd := m.d.Ani.PlayCmd(mt.Query, mt.Index, p.Ep, m.dubFor(p.ID), m.d.Lib.Settings.Quality)
+	start, _ := m.d.Lib.ResumeAt(p.ID, p.Ep)
+	cmd := m.d.Ani.PlayCmd(mt.Query, mt.Index, p.Ep, m.dubFor(p.ID), m.d.Lib.Settings.Quality, start)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	return func() tea.Msg {
@@ -135,4 +142,26 @@ func lastLine(s string) string {
 		}
 	}
 	return ""
+}
+
+// unfinished: stopped before 90% and with more than 90 s (credits) to go.
+func unfinished(pos, dur float64) bool {
+	return dur > 0 && pos < dur*0.9 && dur-pos > 90
+}
+
+// clock formats seconds as m:ss or h:mm:ss.
+func clock(sec float64) string {
+	s := int(sec)
+	if s >= 3600 {
+		return fmt.Sprintf("%d:%02d:%02d", s/3600, s/60%60, s%60)
+	}
+	return fmt.Sprintf("%d:%02d", s/60, s%60)
+}
+
+// leftLabel is "13:20 left" for a saved position, or "" when there is none.
+func leftLabel(pos, dur float64) string {
+	if dur <= 0 {
+		return ""
+	}
+	return clock(dur-pos) + " left"
 }

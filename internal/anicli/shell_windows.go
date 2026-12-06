@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -60,4 +61,25 @@ var freshPath = func() string {
 		parts = append(parts, v)
 	}
 	return strings.Join(parts, ";")
+}
+
+// noSpacePath returns p, or its 8.3 short form when p has spaces (common:
+// "C:\Users\John Smith\..."), or "" if neither is free of spaces.
+func noSpacePath(p string) string {
+	if !strings.ContainsAny(p, " \t") {
+		return p
+	}
+	src, err := windows.UTF16PtrFromString(p)
+	if err != nil {
+		return ""
+	}
+	buf := make([]uint16, 1024)
+	n, err := windows.GetShortPathName(src, &buf[0], uint32(len(buf)))
+	if err != nil || n == 0 || int(n) > len(buf) {
+		return ""
+	}
+	if short := windows.UTF16ToString(buf[:n]); !strings.ContainsAny(short, " \t") {
+		return short
+	}
+	return ""
 }

@@ -226,10 +226,14 @@ func (s *show) View(w, h int) string {
 	if s.m.dubFor(s.id) {
 		other = "Japanese audio  d"
 	}
+	play := fmt.Sprintf("▶ Play ep %d", s.next())
+	if l := leftLabel(lib.ResumeAt(s.id, s.next())); l != "" {
+		play = fmt.Sprintf("▶ Resume ep %d · %s", s.next(), l)
+	}
 	btns := []struct {
 		label string
 		key   string
-	}{{fmt.Sprintf("▶ Play ep %d  p", s.next()), "p"}, {list, "w"}, {other, "d"}, {"Wrong show?  r", "r"}}
+	}{{play + "  p", "p"}, {list, "w"}, {other, "d"}, {"Wrong show?  r", "r"}}
 	var rendered []string
 	for i, b := range btns {
 		rendered = append(rendered, button(b.label, i == 0, ac))

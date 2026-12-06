@@ -141,3 +141,42 @@ func TestContinueWatchingStableOnTies(t *testing.T) {
 		}
 	}
 }
+
+func TestSavePositionResumes(t *testing.T) {
+	l, p := newLib(t)
+	l.ToggleWatchLater(1, "A")
+	l.SavePosition(1, "A", 12, 1, 600, 1400, t0) // first episode, never finished one
+	if l.NextEp(1) != 1 {
+		t.Fatalf("NextEp = %d, want the unfinished ep 1", l.NextEp(1))
+	}
+	if cw := l.ContinueWatching(); len(cw) != 1 || cw[0].ID != 1 {
+		t.Fatal("partly watched show missing from Continue watching")
+	}
+	if l.InWatchLater(1) {
+		t.Fatal("started show still in Watch later")
+	}
+	l.Save()
+	l2, _ := Load(p)
+	if pos, dur := l2.ResumeAt(1, 1); pos != 600 || dur != 1400 {
+		t.Fatalf("after reload: %v / %v", pos, dur)
+	}
+	if pos, _ := l2.ResumeAt(1, 2); pos != 0 {
+		t.Fatal("position leaked to another episode")
+	}
+}
+
+func TestWatchedClearsResume(t *testing.T) {
+	l, _ := newLib(t)
+	l.MarkWatched(1, "A", 12, 3, t0)
+	l.SavePosition(1, "A", 12, 4, 600, 1400, t0)
+	if l.NextEp(1) != 4 {
+		t.Fatalf("NextEp = %d", l.NextEp(1))
+	}
+	l.MarkWatched(1, "A", 12, 4, t0)
+	if l.NextEp(1) != 5 {
+		t.Fatalf("NextEp = %d", l.NextEp(1))
+	}
+	if pos, _ := l.ResumeAt(1, 4); pos != 0 {
+		t.Fatal("resume kept after the episode was watched")
+	}
+}

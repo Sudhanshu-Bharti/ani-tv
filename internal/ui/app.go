@@ -23,7 +23,9 @@ import (
 // player is the part of anicli.Driver the UI uses; tests substitute a fake.
 type player interface {
 	Search(ctx context.Context, q string, dub bool) ([]anicli.Result, error)
-	PlayCmd(q string, idx, ep int, dub bool, quality string) *exec.Cmd
+	PlayCmd(q string, idx, ep int, dub bool, quality string, start float64) *exec.Cmd
+	// Position is where the last play stopped; ok=false if mpv couldn't say.
+	Position() (pos, dur float64, ok bool)
 }
 
 type Deps struct {

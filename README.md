@@ -111,6 +111,12 @@ real images (Sixel). Other terminals, and tmux, draw them with block characters,
 which looks more like pixel art. Set `ANI_TV_IMAGES=sixel` or `ANI_TV_IMAGES=blocks`
 to choose. The window needs to be at least 80×24.
 
+**Picking up where you left off.** Close mpv partway through an episode and ani-tv
+remembers the spot: Home shows "▶ Resume ep 4 · 13:20 left" and playback starts just
+before where you stopped. An episode counts as watched once you're past 90% of it
+or into the last 90 seconds. This needs an mpv with Lua scripting, which the usual
+builds include; without it, closing mpv marks the episode as watched.
+
 **Finding the right show.** AniList and ani-cli often name a show differently
 ("Frieren: Beyond Journey's End" vs "Sousou no Frieren"). The first time you play
 something, ani-tv picks the closest match by title and season and asks you when it

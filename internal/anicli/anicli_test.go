@@ -2,6 +2,7 @@ package anicli
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -49,12 +50,12 @@ func TestArgsPreserveSpecialChars(t *testing.T) {
 
 func TestPlayArgs(t *testing.T) {
 	d := &Driver{Shell: "sh", FakeDir: "/fake"}
-	got := d.PlayCmd("frieren", 2, 13, true, "1080p").Args
+	got := d.PlayCmd("frieren", 2, 13, true, "1080p", 0).Args
 	want := []string{"-S", "2", "-e", "13", "-q", "1080p", "--dub", "--exit-after-play", "frieren"}
 	if !slices.Equal(got[len(got)-len(want):], want) {
 		t.Fatalf("args = %q", got)
 	}
-	sub := d.PlayCmd("frieren", 1, 1, false, "best").Args
+	sub := d.PlayCmd("frieren", 1, 1, false, "best", 0).Args
 	if slices.Contains(sub, "--dub") {
 		t.Fatalf("sub play has --dub: %q", sub)
 	}
@@ -62,7 +63,7 @@ func TestPlayArgs(t *testing.T) {
 
 func TestPlayEnvForcesMpv(t *testing.T) {
 	d := &Driver{Shell: "sh", FakeDir: "/fake"}
-	env := d.PlayCmd("x", 1, 1, false, "best").Env
+	env := d.PlayCmd("x", 1, 1, false, "best", 0).Env
 	if !slices.Contains(env, "ANI_CLI_PLAYER="+MpvName) {
 		t.Fatalf("no player in env")
 	}
@@ -95,7 +96,7 @@ func TestFreshPathAppended(t *testing.T) {
 	freshPath = func() string { return "/fresh-from-registry" }
 	defer func() { freshPath = old }()
 	d := &Driver{Shell: "sh", FakeDir: "/fake"}
-	for _, kv := range d.PlayCmd("x", 1, 1, false, "best").Env {
+	for _, kv := range d.PlayCmd("x", 1, 1, false, "best", 0).Env {
 		if k, v, _ := strings.Cut(kv, "="); strings.EqualFold(k, "PATH") {
 			if !strings.HasPrefix(v, "/fake") || !strings.HasSuffix(v, string(os.PathListSeparator)+"/fresh-from-registry") {
 				t.Fatalf("PATH = %q", v)
@@ -104,4 +105,65 @@ func TestFreshPathAppended(t *testing.T) {
 		}
 	}
 	t.Fatal("no PATH")
+}
+
+func envVal(env []string, key string) string {
+	for _, kv := range env {
+		if k, v, _ := strings.Cut(kv, "="); k == key {
+			return v
+		}
+	}
+	return ""
+}
+
+func TestPlayResumeFlags(t *testing.T) {
+	dir := t.TempDir()
+	d := &Driver{Shell: "sh", FakeDir: dir, PosDir: dir}
+	flags := envVal(d.PlayCmd("x", 1, 4, false, "best", 600.7).Env, "ANI_CLI_PLAYER_FLAGS")
+	for _, want := range []string{"--start=595", "--script=", "--script-opts=anitv-out="} {
+		if !strings.Contains(flags, want) {
+			t.Fatalf("flags %q missing %q", flags, want)
+		}
+	}
+	// ani-cli word-splits the flags, so each one must be a single word
+	if n := len(strings.Fields(flags)); n != 3 {
+		t.Fatalf("flags split into %d words: %q", n, flags)
+	}
+	flags = envVal(d.PlayCmd("x", 1, 1, false, "best", 0).Env, "ANI_CLI_PLAYER_FLAGS")
+	if strings.Contains(flags, "--start") {
+		t.Fatalf("start offset on a fresh episode: %q", flags)
+	}
+}
+
+func TestPlayWithoutPosDirHasNoScript(t *testing.T) {
+	d := &Driver{Shell: "sh", FakeDir: t.TempDir()}
+	if f := envVal(d.PlayCmd("x", 1, 1, false, "best", 0).Env, "ANI_CLI_PLAYER_FLAGS"); f != "" {
+		t.Fatalf("flags = %q", f)
+	}
+}
+
+func TestPosition(t *testing.T) {
+	dir := t.TempDir()
+	d := &Driver{PosDir: dir}
+	if _, _, ok := d.Position(); ok {
+		t.Fatal("no file should mean no position")
+	}
+	os.WriteFile(filepath.Join(dir, "position.txt"), []byte("612.5 1420.0\n"), 0o644)
+	pos, dur, ok := d.Position()
+	if !ok || pos != 612.5 || dur != 1420 {
+		t.Fatalf("got %v %v %v", pos, dur, ok)
+	}
+	if _, _, ok := d.Position(); ok {
+		t.Fatal("position file must be consumed")
+	}
+}
+
+func TestPlayRemovesStalePosition(t *testing.T) {
+	dir := t.TempDir()
+	d := &Driver{Shell: "sh", FakeDir: dir, PosDir: dir}
+	os.WriteFile(filepath.Join(dir, "position.txt"), []byte("1 2\n"), 0o644)
+	d.PlayCmd("x", 1, 1, false, "best", 0)
+	if _, _, ok := d.Position(); ok {
+		t.Fatal("stale position from an earlier play survived")
+	}
 }

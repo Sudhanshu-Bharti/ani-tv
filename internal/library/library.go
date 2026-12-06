@@ -22,6 +22,10 @@ type Show struct {
 	Dub       bool
 	Cover     string `json:",omitempty"`
 	Color     string `json:",omitempty"`
+	// Where an unfinished episode was stopped (seconds), so it can resume.
+	ResumeEp  int     `json:",omitempty"`
+	ResumeAt  float64 `json:",omitempty"`
+	ResumeDur float64 `json:",omitempty"`
 }
 
 type Match struct {
@@ -156,6 +160,9 @@ func (l *Library) MarkWatched(id int, title string, total, ep int, now time.Time
 	}
 	s.LastEp = ep
 	s.UpdatedAt = now
+	if s.ResumeEp == ep {
+		s.ResumeEp, s.ResumeAt, s.ResumeDur = 0, 0, 0
+	}
 	l.History = append(l.History, HistoryEntry{ShowID: id, Title: s.Title, Ep: ep, At: now})
 	l.WatchLater = slices.DeleteFunc(l.WatchLater, func(x int) bool { return x == id })
 	if s.Total > 0 && ep >= s.Total && !slices.Contains(l.Completed, id) {
@@ -163,10 +170,29 @@ func (l *Library) MarkWatched(id int, title string, total, ep int, now time.Time
 	}
 }
 
+// SavePosition remembers where an unfinished episode was stopped.
+func (l *Library) SavePosition(id int, title string, total, ep int, pos, dur float64, now time.Time) {
+	s := l.show(id, title)
+	if total > 0 {
+		s.Total = total
+	}
+	s.ResumeEp, s.ResumeAt, s.ResumeDur = ep, pos, dur
+	s.UpdatedAt = now
+	l.WatchLater = slices.DeleteFunc(l.WatchLater, func(x int) bool { return x == id })
+}
+
+// ResumeAt returns the saved position for episode ep, or zeros.
+func (l *Library) ResumeAt(id, ep int) (pos, dur float64) {
+	if s := l.Shows[id]; s != nil && s.ResumeEp == ep {
+		return s.ResumeAt, s.ResumeDur
+	}
+	return 0, 0
+}
+
 func (l *Library) ContinueWatching() []*Show {
 	var out []*Show
 	for id, s := range l.Shows {
-		if s.LastEp > 0 && !slices.Contains(l.Completed, id) {
+		if (s.LastEp > 0 || s.ResumeEp > 0) && !slices.Contains(l.Completed, id) {
 			out = append(out, s)
 		}
 	}
@@ -181,6 +207,9 @@ func (l *Library) ContinueWatching() []*Show {
 
 func (l *Library) NextEp(id int) int {
 	if s := l.Shows[id]; s != nil {
+		if s.ResumeEp > 0 {
+			return s.ResumeEp
+		}
 		return s.LastEp + 1
 	}
 	return 1
