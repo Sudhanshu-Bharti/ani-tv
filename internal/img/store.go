@@ -87,7 +87,18 @@ func (s *Store) Render(url string, cols, rows int, crop bool) (string, bool) {
 	return r, true
 }
 
+// maxDownloads caps parallel cover downloads so slow links aren't swamped.
+const maxDownloads = 6
+
+var downloads = make(chan struct{}, maxDownloads)
+
 func (s *Store) fetch(ctx context.Context, url string) ([]byte, error) {
+	select {
+	case downloads <- struct{}{}:
+		defer func() { <-downloads }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err

@@ -3,14 +3,17 @@ package img
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -132,5 +135,36 @@ func TestRenderMemo(t *testing.T) {
 	b, ok2 := st.Render(s.URL, 14, 10, false)
 	if !ok1 || !ok2 || a != b || !strings.Contains(a, "10;20;30") {
 		t.Fatalf("memo failed: %v %v", ok1, ok2)
+	}
+}
+
+func TestStoreLimitsParallelDownloads(t *testing.T) {
+	var cur, peak atomic.Int32
+	body := pngBytes()
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := cur.Add(1)
+		for {
+			p := peak.Load()
+			if n <= p || peak.CompareAndSwap(p, n) {
+				break
+			}
+		}
+		time.Sleep(30 * time.Millisecond)
+		cur.Add(-1)
+		w.Write(body)
+	}))
+	defer s.Close()
+	st := NewStore(t.TempDir())
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			st.Load(context.Background(), fmt.Sprintf("%s/%d.png", s.URL, i))
+		}()
+	}
+	wg.Wait()
+	if p := peak.Load(); p > maxDownloads || p < 2 {
+		t.Fatalf("peak parallel downloads = %d, want 2..%d", p, maxDownloads)
 	}
 }
