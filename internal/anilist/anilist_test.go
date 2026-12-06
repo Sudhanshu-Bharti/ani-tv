@@ -190,3 +190,37 @@ func TestEpisodeThumb(t *testing.T) {
 		t.Fatalf("got %q %q", m.EpisodeThumb(2), m.EpisodeThumb(1))
 	}
 }
+
+func TestBrowseSendsFilters(t *testing.T) {
+	var body string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		w.Write([]byte(searchJSON))
+	}))
+	defer s.Close()
+	c := New(t.TempDir())
+	c.Endpoint = s.URL
+	if _, err := c.Browse(context.Background(), "", "Action", "WINTER", 2027); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(body, `"q"`) {
+		t.Fatalf("unset title sent (AniList treats null as a filter): %s", body)
+	}
+	for _, want := range []string{`"g":"Action"`, `"s":"WINTER"`, `"y":2027`, "POPULARITY_DESC"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body %s missing %s", body, want)
+		}
+	}
+	c.Browse(context.Background(), "frieren", "", "", 0)
+	for _, want := range []string{`"q":"frieren"`, "SEARCH_MATCH"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body %s missing %s", body, want)
+		}
+	}
+	for _, unset := range []string{`"g"`, `"s"`, `"y"`} {
+		if strings.Contains(body, unset) {
+			t.Fatalf("unset filter %s sent: %s", unset, body)
+		}
+	}
+}

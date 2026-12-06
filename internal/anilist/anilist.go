@@ -119,8 +119,28 @@ func (c *Client) Trending(ctx context.Context) ([]Media, error) {
 }
 
 func (c *Client) Search(ctx context.Context, s string) ([]Media, error) {
-	q := `query($q:String){Page(perPage:20){media(search:$q,type:ANIME,isAdult:false){` + fields + `}}}`
-	return c.page(ctx, q, map[string]any{"q": s})
+	return c.Browse(ctx, s, "", "", 0)
+}
+
+// Browse searches by title and/or filters; empty values mean "any".
+// With no title, results are sorted by popularity.
+func (c *Client) Browse(ctx context.Context, title, genre, season string, year int) ([]Media, error) {
+	q := `query($q:String,$g:String,$s:MediaSeason,$y:Int,$sort:[MediaSort]){Page(perPage:20){media(search:$q,genre:$g,season:$s,seasonYear:$y,sort:$sort,type:ANIME,isAdult:false){` + fields + `}}}`
+	// Unset filters must be left out: AniList treats an explicit null as a filter and returns nothing.
+	vars := map[string]any{"sort": []string{"POPULARITY_DESC"}}
+	if title != "" {
+		vars["q"], vars["sort"] = title, []string{"SEARCH_MATCH"}
+	}
+	if genre != "" {
+		vars["g"] = genre
+	}
+	if season != "" {
+		vars["s"] = season
+	}
+	if year > 0 {
+		vars["y"] = year
+	}
+	return c.page(ctx, q, vars)
 }
 
 func (c *Client) Popular(ctx context.Context, season string, year int) ([]Media, error) {

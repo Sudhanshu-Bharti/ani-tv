@@ -1,6 +1,10 @@
 package ui
 
 import (
+	"fmt"
+	"time"
+
+	"ani-tv/internal/anilist"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -38,4 +42,18 @@ func TestTabWorksWhileTyping(t *testing.T) {
 	m = send(m, key("/"))
 	m = send(m, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
 	wantNav(t, m, 0)
+}
+
+func TestBrowseByGenreAndSeason(t *testing.T) {
+	d, _ := testDeps(t)
+	m := start(t, d)
+	m = send(m, key("/"))
+	m = send(m, key("esc")) // leave the text box
+	m = send(m, key("g"))
+	mustContain(t, m, "Genre", "Action", "Popular Show") // browsing: most popular first
+	m = send(m, key("y"))
+	s, y := anilist.CurrentSeason(time.Now())
+	mustContain(t, m, fmt.Sprintf("%s %d", seasonName(s), y))
+	m = send(m, key("G"))
+	mustContain(t, m, "Any genre")
 }
