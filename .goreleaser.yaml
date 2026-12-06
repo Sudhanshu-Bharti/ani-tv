@@ -80,6 +80,11 @@ winget:
     dependencies:
       - package_identifier: Git.Git
     skip_upload: '{{ if eq (envOrDefault "WINGET_GITHUB_TOKEN" "") "" }}true{{ else }}false{{ end }}'
+    # winget-pkgs convention for titles; later releases would say "New version"
+    commit_msg_template: "New package: {{ .PackageIdentifier }} version {{ .Version }}"
+    commit_author:
+      name: Sudhanshu Bharti
+      email: 120251980+Sudhanshu-Bharti@users.noreply.github.com
     repository:
       owner: Sudhanshu-Bharti
       name: winget-pkgs
@@ -87,6 +92,7 @@ winget:
       token: '{{ envOrDefault "WINGET_GITHUB_TOKEN" "" }}'
       pull_request:
         enabled: true
+        check_boxes: true # fill in winget-pkgs' own PR checklist
         base:
           owner: microsoft
           name: winget-pkgs
