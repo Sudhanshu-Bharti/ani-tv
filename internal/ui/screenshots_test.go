@@ -103,14 +103,46 @@ func TestScreenshots(t *testing.T) {
 	tm = send(tm, key("3"))
 	tm = send(tm, tea.WindowSizeMsg{Width: 132, Height: 26})
 	shot("mylist")
+
+	// demo.svg: the same app, one window size, frames played in a loop
+	var frames []string
+	var W, H float64
+	frame := func() {
+		tm = send(tm, imgLoadedMsg{})
+		var body string
+		body, W, H = frameBody(m)
+		frames = append(frames, body)
+	}
+	tm = send(tm, tea.WindowSizeMsg{Width: 132, Height: 44})
+	tm = send(tm, key("1"))
+	frame() // Home
+	tm = send(tm, key("right"))
+	tm = send(tm, key("right"))
+	frame() // the featured show follows the highlight
+	tm = send(tm, openShowMsg{frieren.ID})
+	frame() // details: banner, episodes, thumbnail
+	tm = send(tm, key("esc"))
+	tm = send(tm, key("2"))
+	frame() // search results from earlier
+	tm = send(tm, key("esc"))
+	tm = send(tm, key("g"))
+	frame() // browse by genre
+	tm = send(tm, key("3"))
+	frame() // My List
+	svg := windowSVG(W, H, demoCSS(len(frames), 3), frames...)
+	if err := os.WriteFile(filepath.Join(out, "demo.svg"), []byte(svg), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // frameSVG draws the current frame as a terminal window.
 func frameSVG(m *Model) string {
-	frame := m.render()
-	ps := m.gfx.findPlacements(frame)
-	lines := strings.Split(frame, "\n")
-	W, H := float64(m.w)*shotCellW, float64(len(lines))*shotCellH
+	body, W, H := frameBody(m)
+	return windowSVG(W, H, "", body)
+}
+
+// windowSVG wraps frame bodies in a terminal window; css animates them (demo).
+func windowSVG(W, H float64, css string, bodies ...string) string {
 	const pad, bar = 18.0, 34.0
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%.0f" height="%.0f" viewBox="0 0 %.0f %.0f">`,
@@ -122,7 +154,28 @@ func frameSVG(m *Model) string {
 		fmt.Fprintf(&b, `<circle cx="%d" cy="26" r="6" fill="%s"/>`, 30+i*20, c)
 	}
 	fmt.Fprintf(&b, `<text x="%.0f" y="26" fill="#7D7D8A" text-anchor="middle" style="font-size:13px">ani-tv</text>`, (W+2*pad)/2)
+	if css != "" {
+		b.WriteString("<style>" + css + "</style>")
+	}
 	fmt.Fprintf(&b, `<g transform="translate(%.0f %.0f)">`, pad, pad+bar-6)
+	for i, body := range bodies {
+		if len(bodies) > 1 { // opaque backdrop: a frame must fully cover the last one
+			fmt.Fprintf(&b, `<g class="f f%d"><rect x="-4" y="-4" width="%.0f" height="%.0f" fill="#14141C"/>%s</g>`, i, W+8, H+8, body)
+		} else {
+			b.WriteString(body)
+		}
+	}
+	b.WriteString(`</g></svg>`)
+	return b.String()
+}
+
+// frameBody draws one frame's cells and covers; returns it with its pixel size.
+func frameBody(m *Model) (string, float64, float64) {
+	frame := m.render()
+	ps := m.gfx.findPlacements(frame)
+	lines := strings.Split(frame, "\n")
+	W, H := float64(m.w)*shotCellW, float64(len(lines))*shotCellH
+	var b strings.Builder
 	hex := func(c color.Color, def string) string {
 		if c == nil {
 			return def
@@ -177,6 +230,17 @@ func frameSVG(m *Model) string {
 		fmt.Fprintf(&b, `<image x="%.1f" y="%.1f" width="%.1f" height="%.1f" preserveAspectRatio="xMidYMid slice" href="data:image/jpeg;base64,%s"/>`,
 			float64(p.x)*shotCellW, float64(p.y)*shotCellH, w, h, base64.StdEncoding.EncodeToString(jb.Bytes()))
 	}
-	b.WriteString(`</g></svg>`)
-	return b.String()
+	return b.String(), W, H
+}
+
+// demoCSS shows each of n frames for secs seconds, then the next, forever.
+func demoCSS(n int, secs float64) string {
+	total, share := secs*float64(n), 100/float64(n)
+	// step-end: hard cuts, so two frames are never visible at once
+	css := fmt.Sprintf(`.f{opacity:0;animation:show %.0fs step-end infinite}@keyframes show{0%%{opacity:1}%.4f%%{opacity:0}100%%{opacity:0}}`,
+		total, share)
+	for i := range n {
+		css += fmt.Sprintf(`.f%d{animation-delay:%.1fs}`, i, float64(i)*secs)
+	}
+	return css
 }

@@ -4,7 +4,7 @@ Watch anime from your terminal, with a streaming-site layout: cover art, rows of
 shows, a details page for every series, and a list that remembers where you
 stopped. No account, no ads, and your history stays on your computer.
 
-![ani-tv home screen: a featured show above a Continue watching row](docs/screenshots/home.svg)
+![ani-tv in action: Home, a show's page with episodes, search, browse by genre, and My List](docs/screenshots/demo.svg)
 
 ani-tv is a front end. [ani-cli](https://github.com/pystardust/ani-cli) finds the
 episodes and [mpv](https://mpv.io) plays them; show details, scores and trending
