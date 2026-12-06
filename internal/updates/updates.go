@@ -84,7 +84,7 @@ func parse(v string) ([3]int, bool) {
 // Command is the shell command that upgrades the copy running from exe, or ""
 // for a manual download (then the Releases page is the way).
 func Command(exe string) string {
-	p := strings.ToLower(filepath.ToSlash(exe))
+	p := strings.ToLower(strings.ReplaceAll(exe, `\`, "/")) // filepath.ToSlash keeps backslashes on Linux/macOS
 	switch {
 	case strings.Contains(p, "/scoop/"):
 		return "scoop update; scoop update ani-tv" // refresh buckets first, or Scoop says "latest"
