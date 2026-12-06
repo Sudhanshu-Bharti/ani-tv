@@ -96,8 +96,9 @@ func New(cacheDir string) *Client {
 const fields = `id title{romaji english} description episodes averageScore genres status season seasonYear coverImage{large extraLarge color} bannerImage nextAiringEpisode{episode airingAt}`
 
 const (
-	ttlList = 6 * time.Hour
-	ttlShow = 7 * 24 * time.Hour
+	ttlList   = 6 * time.Hour
+	ttlShow   = 7 * 24 * time.Hour
+	ttlAiring = 3 * time.Hour
 )
 
 func (c *Client) Trending(ctx context.Context) ([]Media, error) {
@@ -120,8 +121,16 @@ func (c *Client) Get(ctx context.Context, id int) (Media, error) {
 	var out struct {
 		Data struct{ Media Media } `json:"data"`
 	}
-	if err := c.query(ctx, q, map[string]any{"id": id}, ttlShow, &out); err != nil {
+	vars := map[string]any{"id": id}
+	if err := c.query(ctx, q, vars, ttlShow, &out); err != nil {
 		return Media{}, err
+	}
+	// Airing shows gain episodes weekly: re-check their cache after a few hours
+	// (a fresh cache file is served without a network call).
+	if s := out.Data.Media.Status; s == "RELEASING" || s == "NOT_YET_RELEASED" {
+		if err := c.query(ctx, q, vars, ttlAiring, &out); err != nil {
+			return Media{}, err
+		}
 	}
 	m := out.Data.Media
 	m.Description = stripHTML(m.Description)

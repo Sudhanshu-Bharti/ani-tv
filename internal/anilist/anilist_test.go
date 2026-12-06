@@ -153,3 +153,32 @@ func TestPopularSendsSeason(t *testing.T) {
 		t.Fatalf("body = %s", body)
 	}
 }
+
+func ageCache(t *testing.T, c *Client, d time.Duration) {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(c.CacheDir, "anilist", "*.json"))
+	old := time.Now().Add(-d)
+	for _, f := range files {
+		os.Chtimes(f, old, old)
+	}
+}
+
+func TestAiringShowRefreshesSooner(t *testing.T) {
+	c, hits, _ := server(t, 200, `{"data":{"Media":{"id":1,"title":{"romaji":"A"},"status":"RELEASING","episodes":12}}}`)
+	c.Get(context.Background(), 1)
+	ageCache(t, c, 4*time.Hour)
+	c.Get(context.Background(), 1)
+	if hits.Load() != 2 {
+		t.Fatalf("airing show served from 4h-old cache: hits=%d", hits.Load())
+	}
+}
+
+func TestFinishedShowKeepsCache(t *testing.T) {
+	c, hits, _ := server(t, 200, `{"data":{"Media":{"id":1,"title":{"romaji":"A"},"status":"FINISHED","episodes":12}}}`)
+	c.Get(context.Background(), 1)
+	ageCache(t, c, 4*24*time.Hour)
+	c.Get(context.Background(), 1)
+	if hits.Load() != 1 {
+		t.Fatalf("finished show refetched: hits=%d", hits.Load())
+	}
+}
