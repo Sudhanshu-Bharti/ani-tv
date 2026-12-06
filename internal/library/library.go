@@ -210,6 +210,9 @@ func (l *Library) NextEp(id int) int {
 		if s.ResumeEp > 0 {
 			return s.ResumeEp
 		}
+		if len(s.Watched) > 0 { // furthest episode, so rewatching an old one keeps your place
+			return s.Watched[len(s.Watched)-1] + 1
+		}
 		return s.LastEp + 1
 	}
 	return 1

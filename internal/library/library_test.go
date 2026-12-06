@@ -180,3 +180,14 @@ func TestWatchedClearsResume(t *testing.T) {
 		t.Fatal("resume kept after the episode was watched")
 	}
 }
+
+func TestRewatchKeepsPlace(t *testing.T) {
+	l, _ := newLib(t)
+	for ep := 1; ep <= 9; ep++ {
+		l.MarkWatched(1, "A", 12, ep, t0)
+	}
+	l.MarkWatched(1, "A", 12, 2, t0) // rewatch an old one
+	if l.NextEp(1) != 10 {
+		t.Fatalf("NextEp = %d, want 10", l.NextEp(1))
+	}
+}

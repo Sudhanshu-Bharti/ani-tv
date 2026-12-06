@@ -50,7 +50,7 @@ func (v *myList) cards() []card {
 	switch v.tab {
 	case 0:
 		for _, s := range lib.ContinueWatching() {
-			c := v.showCard(s.ID, fmt.Sprintf("next ep %d", s.LastEp+1))
+			c := v.showCard(s.ID, fmt.Sprintf("next ep %d", lib.NextEp(s.ID)))
 			if s.Total > 0 {
 				c.Pct = float64(len(s.Watched)) / float64(s.Total)
 			}
