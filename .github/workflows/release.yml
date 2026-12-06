@@ -27,3 +27,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # can write to Sudhanshu-Bharti/homebrew-ani-tv (Homebrew formula + Scoop manifest)
           TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          # optional: each publisher stays off while its secret is empty (see .goreleaser.yaml)
+          WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+          AUR_KEY: ${{ secrets.AUR_KEY }}

@@ -62,6 +62,55 @@ scoops:
     pre_install:
       - "Get-Process ani-tv -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue"
 
+# winget (built into Windows 10/11): opens a PR against microsoft/winget-pkgs from
+# the Sudhanshu-Bharti/winget-pkgs fork. Off until the WINGET_GITHUB_TOKEN secret has
+# a value (a token that can push to that fork). ani-cli isn't on winget, so the
+# install notes point to Scoop for it; ani-tv's setup screen does the same.
+winget:
+  - name: ani-tv
+    publisher: Sudhanshu Bharti
+    package_identifier: SudhanshuBharti.ani-tv
+    short_description: Watch anime in your terminal with cover art, built on ani-cli and mpv
+    license: MIT
+    homepage: https://github.com/Sudhanshu-Bharti/ani-tv
+    publisher_url: https://github.com/Sudhanshu-Bharti
+    release_notes_url: "https://github.com/Sudhanshu-Bharti/ani-tv/releases/tag/{{ .Tag }}"
+    installation_notes: "ani-tv also needs ani-cli and mpv. Easiest: install Scoop (https://scoop.sh), then run: scoop bucket add extras; scoop install ani-cli mpv"
+    tags: [anime, tui, terminal, ani-cli, mpv]
+    dependencies:
+      - package_identifier: Git.Git
+    skip_upload: '{{ if eq (envOrDefault "WINGET_GITHUB_TOKEN" "") "" }}true{{ else }}false{{ end }}'
+    repository:
+      owner: Sudhanshu-Bharti
+      name: winget-pkgs
+      branch: "ani-tv-{{ .Version }}"
+      token: '{{ envOrDefault "WINGET_GITHUB_TOKEN" "" }}'
+      pull_request:
+        enabled: true
+        base:
+          owner: microsoft
+          name: winget-pkgs
+          branch: master
+
+# AUR (Arch Linux): pushes the ani-tv-bin package. Off until the AUR_KEY secret holds
+# the private SSH key of an AUR account (no passphrase).
+aurs:
+  - name: ani-tv-bin
+    homepage: https://github.com/Sudhanshu-Bharti/ani-tv
+    description: Watch anime in your terminal with cover art, built on ani-cli and mpv
+    maintainers: ["Sudhanshu Bharti"]
+    license: MIT
+    disable: '{{ if eq (envOrDefault "AUR_KEY" "") "" }}true{{ else }}false{{ end }}'
+    private_key: '{{ envOrDefault "AUR_KEY" "" }}'
+    git_url: ssh://aur@aur.archlinux.org/ani-tv-bin.git
+    depends: [ani-cli, mpv]
+    optdepends:
+      - "yt-dlp: download episodes for offline watching"
+      - "ani-skip: skip intros"
+    package: |-
+      install -Dm755 "./ani-tv" "${pkgdir}/usr/bin/ani-tv"
+      install -Dm644 "./LICENSE" "${pkgdir}/usr/share/licenses/ani-tv/LICENSE"
+
 changelog:
   sort: asc
   filters:
