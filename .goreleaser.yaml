@@ -57,6 +57,10 @@ scoops:
     description: Terminal anime streaming app with cover art, built on ani-cli and mpv
     license: MIT
     depends: ["git", "extras/ani-cli", "extras/mpv"]
+    # Windows can't replace a running program: a running ani-tv made updates fail
+    # half-way ("file in use"). Close it first; the library is saved on every change.
+    pre_install:
+      - "Get-Process ani-tv -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue"
 
 changelog:
   sort: asc
