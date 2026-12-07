@@ -1,0 +1,98 @@
+/* Hallmark · v2.0.0 · theme: custom · idea: "one anime night: the page is the sky, and every episode you watch moves it" · vibe: "sakura dusk, soft, sleepless, a bit funny" · paper: the sky, sakura at dusk · accent: ink · faces: Zen Maru Gothic, JetBrains Mono for the command · posture: drenched · hero: head and command centred on the antenna, the set below · nav: wordmark and one link · footer: one paragraph and links */
+/* Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V4 · weakest: E, the sky has six grounds to keep legible; each is flat with its own ink */
+/* Hallmark · waive 47b · one frame, real ani-tv frames on video inside · the terminal is the product, and this one set plays it */
+/* Hallmark · dismissed 77 · the owner asked for a one pager, so the page stays at three sections */
+/* Hallmark · waive 80 · hairline library figure · the owner asked for isometric hairline figures by name */
+@property --sky { syntax: '<color>'; inherits: true; initial-value: #F8D3DA; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: #221A3D; }
+@property --disc { syntax: '<color>'; inherits: true; initial-value: #F2557F; }
+:root {
+  --sky: #F8D3DA; --ink: #221A3D; --disc: #F2557F; --rise: 28%;
+  --evening-sky: #F0A3A8;
+  --evening-disc: #E2405F;
+  --late-sky: #2A2D5C;
+  --late-ink: #F6E7EC;
+  --late-disc: #F3D9B8;
+  --deep-sky: #171A38;
+  --deep-ink: #EDEAF7;
+  --deep-disc: #F5EBD6;
+  --dawn-sky: #A9C3E6;
+  --dawn-disc: #F7C6B4;
+  --morning-sky: #D3E9F6;
+  --morning-disc: #FFC94D;
+  --set: #14141C;
+  --on-set: #FBE9ED;
+  --face: 'Zen Maru Gothic', ui-rounded, sans-serif;
+  --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --gutter: clamp(20px, 4vw, 48px);
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --hairline-plate: var(--sky);
+  --hairline-hi: var(--ink);
+  --hairline-edge: var(--ink);
+  --hairline-mid: color-mix(in oklab, var(--ink) 65%, var(--sky));
+  --hairline-lo: color-mix(in oklab, var(--ink) 30%, var(--sky));
+  --hairline-stroke: 1.5;
+  transition: --sky .9s var(--ease), --ink .5s var(--ease), --disc .9s var(--ease);
+}
+:root[data-sky='evening'] { --sky: var(--evening-sky); --disc: var(--evening-disc); --rise: 42%; }
+:root[data-sky='late'] { --sky: var(--late-sky); --ink: var(--late-ink); --disc: var(--late-disc); --rise: 8%; }
+:root[data-sky='deep'] { --sky: var(--deep-sky); --ink: var(--deep-ink); --disc: var(--deep-disc); --rise: -10%; }
+:root[data-sky='dawn'] { --sky: var(--dawn-sky); --disc: var(--dawn-disc); --rise: 40%; }
+:root[data-sky='morning'] { --sky: var(--morning-sky); --disc: var(--morning-disc); --rise: 6%; }
+
+html, body { overflow-x: clip; margin: 0; background: var(--sky); color: var(--ink); }
+body, #root { font-family: var(--face); font-weight: 500; }
+p, figure { margin: 0; }
+a { color: inherit; text-underline-offset: 4px; }
+button { font: inherit; cursor: pointer; }
+:is(a, button, input):focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+.wrap { box-sizing: border-box; max-width: 1200px; margin-inline: auto; padding-inline: var(--gutter); }
+
+.top { display: flex; justify-content: space-between; align-items: center; padding-block: 20px; }
+.wordmark { font-weight: 700; font-size: 20px; text-decoration: none; }
+
+.hero { display: grid; justify-items: center; text-align: center; padding-top: clamp(24px, 4vw, 48px); }
+.display.display { font-size: clamp(40px, 5.6vw, 72px); line-height: 1.08; letter-spacing: -0.03em; font-weight: 700; text-align: center; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
+.lede.lede { font-size: 20px; line-height: 1.5; margin-top: 12px; font-weight: 500; text-align: center; }
+.other { white-space: nowrap; }
+.install { display: grid; justify-items: center; gap: 4px; margin-top: 28px; max-width: 100%; }
+.pill { display: flex; align-items: center; gap: 16px; max-width: 100%; box-sizing: border-box; background: var(--set); color: var(--on-set); border-radius: 28px; padding: 4px 4px 4px 24px; }
+.pill code { font-family: var(--mono); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; min-width: 0; user-select: all; padding-block: 8px; text-align: start; font-variant-ligatures: none; }
+.pill button { flex: none; min-width: 96px; min-height: 48px; border: 0; border-radius: 24px; background: var(--on-set); color: var(--set); font-weight: 700; font-size: 16px; }
+.pill button:hover { background: color-mix(in oklab, var(--on-set) 88%, var(--set)); }
+.pill button:active { transform: scale(.98); }
+.pill button:focus-visible { outline-color: var(--set); outline-offset: -6px; }
+.other { font-weight: 500; border: 0; background: none; color: inherit; font-size: 15px; min-height: 44px; padding: 0 12px; text-decoration: underline; text-underline-offset: 4px; }
+
+.antenna { display: block; width: clamp(88px, 12vw, 152px); margin: 12px auto -4px; }
+.antenna path { fill: none; stroke: var(--set); stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
+.set { background: var(--set); border-radius: clamp(20px, 4vw, 56px); padding: clamp(12px, 2.4vw, 32px); padding-bottom: 0; }
+.set video { display: block; width: 100%; height: auto; border-radius: clamp(8px, 1.6vw, 24px); }
+.power { display: block; margin: 0 auto; padding: 0 24px; min-height: 48px; border: 0; background: none; color: var(--on-set); font-size: 15px; }
+.power:hover { text-decoration: underline; text-underline-offset: 4px; }
+.power:focus-visible { outline-color: var(--on-set); outline-offset: -6px; }
+
+.night { display: grid; justify-items: center; align-content: center; text-align: center; min-height: 100svh; padding-block: 72px 24px; box-sizing: border-box; }
+.clock { font-size: clamp(72px, 12vw, 152px); font-weight: 700; line-height: 1; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.line.line { font-size: clamp(24px, 3.2vw, 40px); line-height: 1.2; font-weight: 500; margin-top: 28px; text-align: center; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
+.scene { position: relative; width: min(100%, 400px); margin-block: -12px -20px; }
+.disc { position: absolute; inset: 0; margin: auto; width: 56%; aspect-ratio: 1; height: fit-content; border-radius: 50%; background: var(--disc); transform: translateY(var(--rise)); transition: transform .9s var(--ease); }
+.scene > :last-child { position: relative; }
+.controls { position: relative; display: grid; justify-items: center; gap: 4px; }
+.controls > button { min-height: 52px; padding-inline: 32px; border-radius: 26px; font-size: 17px; font-weight: 700; }
+.controls input { width: min(280px, 70vw); height: 44px; margin: 0; accent-color: var(--ink); cursor: grab; }
+.after.after { font-size: 17px; line-height: 1.5; font-weight: 500; max-width: 52ch; margin-top: 4px; text-align: center; text-wrap: balance; }
+
+.foot { padding-block: 24px 40px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 48px; font-size: 14px; line-height: 1.6; }
+.foot p:first-child { max-width: 68ch; }
+.foot a { text-decoration: underline; }
+.links { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+
+@media (max-width: 560px) {
+  .pill { display: grid; border-radius: 20px; padding: 12px; gap: 4px; }
+  .pill button { border-radius: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root, .disc { transition: none; }
+  .pill button:active { transform: none; }
+}

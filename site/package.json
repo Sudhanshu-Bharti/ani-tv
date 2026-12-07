@@ -1,0 +1,28 @@
+{
+  "name": "ani-tv-site",
+  "version": "1.0.0",
+  "description": "Landing page for ani-tv",
+  "scripts": {
+    "dev": "npm run theme && vite",
+    "build": "npm run theme && vite build && vite build --ssr src/App.jsx --outDir .ssr && node prerender.mjs",
+    "theme": "astryx theme build src/theme.js",
+    "test": "node night.test.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "@astryxdesign/core": "^0.7.19",
+    "@astryxdesign/theme-neutral": "^0.7.19",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource/zen-maru-gothic": "^5.3.2",
+    "@lucasmarkes/hairline": "^0.5.1",
+    "@stylexjs/stylex": "^0.19.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "^0.7.19",
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.1"
+  },
+  "private": true
+}

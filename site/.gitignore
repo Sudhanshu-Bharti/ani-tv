@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.ssr/
+.hallmark/
+# written by npm run theme
+src/ani-tv.*
+# agent docs and lock file stay local
+AGENTS.md
+GEMINI.md
+package-lock.json
