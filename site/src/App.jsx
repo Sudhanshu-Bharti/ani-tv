@@ -116,7 +116,7 @@ export default function App() {
       <main className="wrap">
         <section className="hero">
           <Heading level={1} className="display">Anime night, in your terminal</Heading>
-          <Text as="p" display="block" className="lede">Real cover art, no account and no ads</Text>
+          <Text as="p" display="block" className="lede">No account, no ads, no bedtime</Text>
           <Install />
         </section>
         <Television />
