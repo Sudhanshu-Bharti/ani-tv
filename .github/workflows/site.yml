@@ -12,6 +12,8 @@ permissions:
   pages: write
   id-token: write
 
+concurrency: pages # one deploy at a time
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
