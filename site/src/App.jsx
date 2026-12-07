@@ -85,6 +85,27 @@ function Night() {
   );
 }
 
+function Peerlist() {
+  // Peerlist's bot check can refuse the image, so it needs something to fall back to
+  const [blocked, setBlocked] = useState(false);
+  const badge = useRef(null);
+  useEffect(() => {
+    if (badge.current.complete && !badge.current.naturalWidth) setBlocked(true); // failed before React loaded
+  }, []);
+  return (
+    <section className="peerlist">
+      <a className={blocked ? 'plain' : undefined} href="https://peerlist.io/sudhanshu/project/anitv" target="_blank" rel="noreferrer">
+        {blocked ? 'ani-tv on Peerlist' : (
+          <img
+            ref={badge} src="https://peerlist.io/api/v1/projects/embed/PRJHMQ6EOGEJN8LJ8I6NRQE6JDROL6?showUpvote=false&theme=dark"
+            alt="ani-tv on Peerlist" height="72" loading="lazy" onError={() => setBlocked(true)}
+          />
+        )}
+      </a>
+    </section>
+  );
+}
+
 export default function App() {
   return (
     <Theme theme={aniTvTheme} mode="light">
@@ -102,6 +123,7 @@ export default function App() {
         <Night />
       </main>
       <footer className="wrap foot">
+        <Peerlist />
         <p>
           Free and MIT licensed. Built on <a href="https://github.com/pystardust/ani-cli">ani-cli</a>, <a href="https://mpv.io">mpv</a> and <a href="https://anilist.co">AniList</a>.
           ani-tv hosts no video; whether streaming is legal depends on where you live. Cover art belongs to its owners.

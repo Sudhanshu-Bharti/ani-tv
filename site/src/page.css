@@ -84,8 +84,13 @@ button { font: inherit; cursor: pointer; }
 .after.after { font-size: 17px; line-height: 1.5; font-weight: 500; max-width: 52ch; margin-top: 4px; text-align: center; text-wrap: balance; }
 
 .foot { padding-block: 24px 40px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 48px; font-size: 14px; line-height: 1.6; }
-.foot p:first-child { max-width: 68ch; }
-.foot a { text-decoration: underline; }
+.peerlist { flex-basis: 100%; display: grid; justify-items: center; margin-bottom: 24px; }
+.peerlist a { display: grid; align-items: center; min-height: 72px; }
+.peerlist .plain { min-height: 52px; padding-inline: 32px; border-radius: 26px; background: var(--set); color: var(--on-set); font-size: 16px; font-weight: 700; text-decoration: none; }
+.peerlist .plain:hover { text-decoration: underline; }
+.peerlist img { height: 72px; width: auto; max-width: 100%; }
+.foot p:first-of-type { max-width: 68ch; }
+.foot p a { text-decoration: underline; }
 .links { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 
 @media (max-width: 560px) {
