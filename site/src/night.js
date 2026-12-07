@@ -1,8 +1,11 @@
 // One night of "just one episode": 24 minutes each, 9:00 pm to 5:24 am.
-export const LAST = 21;
+export const LAST = 21, EPISODE = 24;
+export const NIGHT = LAST * EPISODE; // minutes
 
-export function clock(ep) {
-  const m = 21 * 60 + ep * 24, h = Math.floor(m / 60) % 24;
+export const episode = (minutes) => Math.floor(minutes / EPISODE);
+
+export function clock(minutes) {
+  const m = 21 * 60 + minutes, h = Math.floor(m / 60) % 24;
   return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
 }
 

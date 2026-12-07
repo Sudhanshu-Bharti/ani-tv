@@ -6,7 +6,8 @@ import { Link } from '@astryxdesign/core/Link';
 import { Text } from '@astryxdesign/core/Text';
 import { Laptop } from '@lucasmarkes/hairline/react';
 import { aniTvTheme } from './ani-tv.js';
-import { LAST, clock, moment } from './night.js';
+import Television from './Television.jsx';
+import { EPISODE, LAST, NIGHT, clock, episode, moment } from './night.js';
 
 const repo = 'https://github.com/Sudhanshu-Bharti/ani-tv';
 const raw = 'https://raw.githubusercontent.com/Sudhanshu-Bharti/ani-tv/main/install';
@@ -37,50 +38,59 @@ function Install() {
   );
 }
 
-function Television() {
-  const video = useRef(null);
-  const [playing, setPlaying] = useState(false);
-  useEffect(() => {
-    // started here, not with autoplay, so people who ask for less motion get the still
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) video.current.play().catch(() => {});
-  }, []);
-  return (
-    <figure className="tv">
-      <svg className="antenna" viewBox="0 0 240 120" aria-hidden="true"><path d="M20 12 120 120 220 12" /></svg>
-      <section className="set">
-        <video
-          ref={video} src="./demo.mp4" poster="./poster.jpg" width="1500" height="912" muted loop playsInline preload="metadata"
-          aria-label="ani-tv running: resuming Frieren, browsing trending shows, searching One Piece and saving a show"
-          onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
-        />
-        <button className="power" type="button" onClick={() => (playing ? video.current.pause() : video.current.play())}>
-          {playing ? 'Pause' : 'Play'}
-        </button>
-      </section>
-    </figure>
-  );
-}
-
 function Night() {
-  const [ep, setEp] = useState(0);
+  const track = useRef(null);
+  const [minutes, setMinutes] = useState(0);
+  const ep = episode(minutes), over = ep === LAST;
   const { sky, line } = moment(ep);
   useEffect(() => { document.documentElement.dataset.sky = sky; }, [sky]);
-  const over = ep === LAST;
+
+  // Scrolling is the clock: the section sticks while its tall track goes by.
+  const room = () => track.current.offsetHeight - innerHeight;
+  useEffect(() => {
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      if (room() < innerHeight) return; // short window: no track, only the controls
+      const through = -track.current.getBoundingClientRect().top / room();
+      setMinutes(Math.round(Math.max(0, Math.min(1, through)) * NIGHT));
+    };
+    const onScroll = () => { frame ||= requestAnimationFrame(read); };
+    read();
+    addEventListener('scroll', onScroll, { passive: true });
+    addEventListener('resize', onScroll);
+    return () => {
+      cancelAnimationFrame(frame);
+      removeEventListener('scroll', onScroll);
+      removeEventListener('resize', onScroll);
+    };
+  }, []);
+
+  const goTo = (to, behavior) => {
+    if (room() < innerHeight) return setMinutes(to * EPISODE);
+    const top = track.current.getBoundingClientRect().top + scrollY;
+    // half a minute late, so rounding can't land on the episode before
+    scrollTo({ top: top + Math.min(1, (to * EPISODE + 0.4) / NIGHT) * room(), behavior });
+  };
+  const calm = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
+
   return (
-    <section className="night">
-      <p className="clock">{clock(ep)}</p>
-      <section aria-live="polite"><Heading level={2} className="line">{line}</Heading></section>
-      <section className="scene">
-        <span className="disc" aria-hidden="true" />
-        <Laptop label="A laptop, open in the dark" intensity={0.7} />
+    <section className="track" ref={track}>
+      <section className="night">
+        <p className="clock">{clock(minutes)}</p>
+        <section aria-live="polite"><Heading level={2} className="line" key={line}>{line}</Heading></section>
+        <section className="scene">
+          <span className="disc" aria-hidden="true" />
+          <Laptop label="A laptop, open in the dark" intensity={0.7} />
+        </section>
+        <section className="controls">
+          <Button variant="primary" size="lg" label={over ? 'Start the night again' : 'One more episode'} onClick={() => goTo(over ? 0 : ep + 1, calm())} />
+          <input type="range" min="0" max={LAST} value={ep} aria-label="Episodes watched" aria-valuetext={`Episode ${ep + 1}, ${clock(minutes)}`} onChange={(e) => goTo(+e.target.value, 'instant')} />
+        </section>
+        <Text as="p" display="block" className="after">
+          The next episode lines itself up. Fall asleep, close the player, and tomorrow it starts where you stopped.
+        </Text>
       </section>
-      <section className="controls">
-        <Button variant="primary" size="lg" label={over ? 'Start the night again' : 'One more episode'} onClick={() => setEp(over ? 0 : ep + 1)} />
-        <input type="range" min="0" max={LAST} value={ep} aria-label="Episodes watched" aria-valuetext={`Episode ${ep + 1}, ${clock(ep)}`} onChange={(e) => setEp(+e.target.value)} />
-      </section>
-      <Text as="p" display="block" className="after">
-        The next episode lines itself up. Fall asleep, close the player, and tomorrow it starts where you stopped.
-      </Text>
     </section>
   );
 }

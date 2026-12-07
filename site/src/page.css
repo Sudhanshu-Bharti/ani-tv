@@ -1,4 +1,4 @@
-/* Hallmark · v2.0.0 · theme: custom · idea: "one anime night: the page is the sky, and every episode you watch moves it" · vibe: "sakura dusk, soft, sleepless, a bit funny" · paper: the sky, sakura at dusk · accent: ink · faces: Zen Maru Gothic, JetBrains Mono for the command · posture: drenched · hero: head and command centred on the antenna, the set below · nav: wordmark and one link · footer: one paragraph and links */
+/* Hallmark · v2.0.0 · theme: custom · idea: "one anime night: the page is the sky, and every episode you watch moves it" · vibe: "sakura dusk, soft, sleepless, a bit funny" · paper: the sky, sakura at dusk · accent: ink · faces: Zen Maru Gothic, JetBrains Mono for the command · posture: drenched · hero: head and command centred over an isometric hairline set · nav: wordmark and one link · footer: one paragraph and links */
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V4 · weakest: E, the sky has six grounds to keep legible; each is flat with its own ink */
 /* Hallmark · waive 47b · one frame, real ani-tv frames on video inside · the terminal is the product, and this one set plays it */
 /* Hallmark · dismissed 77 · the owner asked for a one pager, so the page stays at three sections */
@@ -64,18 +64,25 @@ button { font: inherit; cursor: pointer; }
 .pill button:focus-visible { outline-color: var(--set); outline-offset: -6px; }
 .other { font-weight: 500; border: 0; background: none; color: inherit; font-size: 15px; min-height: 44px; padding: 0 12px; text-decoration: underline; text-underline-offset: 4px; }
 
-.antenna { display: block; width: clamp(88px, 12vw, 152px); margin: 12px auto -4px; }
-.antenna path { fill: none; stroke: var(--set); stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
-.set { background: var(--set); border-radius: clamp(20px, 4vw, 56px); padding: clamp(12px, 2.4vw, 32px); padding-bottom: 0; }
-.set video { display: block; width: 100%; height: auto; border-radius: clamp(8px, 1.6vw, 24px); }
-.power { display: block; margin: 0 auto; padding: 0 24px; min-height: 48px; border: 0; background: none; color: var(--on-set); font-size: 15px; }
-.power:hover { text-decoration: underline; text-underline-offset: 4px; }
-.power:focus-visible { outline-color: var(--on-set); outline-offset: -6px; }
+.tv { display: grid; justify-items: center; }
+.stage { position: relative; width: min(100%, 980px); }
+.cabinet { display: block; width: 100%; height: auto; overflow: visible; fill: none; stroke: var(--hairline-mid); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.cabinet * { vector-effect: non-scaling-stroke; }
+.plate { fill: var(--sky); stroke: var(--ink); }
+.lid { fill: color-mix(in oklab, var(--sky) 80%, var(--on-set)); }
+.side { fill: color-mix(in oklab, var(--sky) 92%, var(--ink)); }
+.glass { fill: var(--set); stroke: var(--set); }
+.rods path { stroke: var(--ink); stroke-width: 3; }
+.rods circle { fill: var(--ink); stroke: none; }
+/* placed from the cabinet's own centre: 50% and 440/930 of the drawing */
+.stage video { position: absolute; left: 50%; top: 47.312%; width: 76.952%; height: 57.634%; border-radius: 3.2% / 4.8%; background: var(--set); object-fit: cover; transform-origin: 0 0; will-change: transform; }
+.power { padding: 0 24px; min-height: 48px; border: 0; background: none; color: inherit; font-size: 15px; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
 
-.night { display: grid; justify-items: center; align-content: center; text-align: center; min-height: 100svh; padding-block: 72px 24px; box-sizing: border-box; }
-.clock { font-size: clamp(72px, 12vw, 152px); font-weight: 700; line-height: 1; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.line.line { font-size: clamp(24px, 3.2vw, 40px); line-height: 1.2; font-weight: 500; margin-top: 28px; text-align: center; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
-.scene { position: relative; width: min(100%, 400px); margin-block: -12px -20px; }
+.track { height: 420svh; margin-top: 40px; }
+.night { position: sticky; top: 0; display: grid; justify-items: center; align-content: center; text-align: center; min-height: 100svh; padding-block: 24px; box-sizing: border-box; }
+.clock { font-size: clamp(64px, min(12vw, 18svh), 152px); font-weight: 700; line-height: 1; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.line.line { animation: arrive .5s var(--ease); font-size: clamp(24px, 3.2vw, 40px); line-height: 1.2; font-weight: 500; margin-top: 28px; text-align: center; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
+.scene { position: relative; width: min(100%, 400px, 50svh); margin-block: -12px -20px; }
 .disc { position: absolute; inset: 0; margin: auto; width: 56%; aspect-ratio: 1; height: fit-content; border-radius: 50%; background: var(--disc); transform: translateY(var(--rise)); transition: transform .9s var(--ease); }
 .scene > :last-child { position: relative; }
 .controls { position: relative; display: grid; justify-items: center; gap: 4px; }
@@ -97,7 +104,11 @@ button { font: inherit; cursor: pointer; }
   .pill { display: grid; border-radius: 20px; padding: 12px; gap: 4px; }
   .pill button { border-radius: 12px; }
 }
+@keyframes arrive { from { opacity: 0; transform: translateY(12px); } }
+/* too short to stick: the section scrolls normally and only the controls move the clock */
+@media (max-height: 599px) { .track { height: auto; } .night { position: static; } }
 @media (prefers-reduced-motion: reduce) {
   :root, .disc { transition: none; }
+  .line.line { animation: none; }
   .pill button:active { transform: none; }
 }
