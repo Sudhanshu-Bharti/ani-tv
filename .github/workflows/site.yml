@@ -15,11 +15,8 @@ permissions:
 concurrency: pages # one deploy at a time
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
     defaults:
       run:
         working-directory: site
@@ -33,5 +30,15 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site/dist
+
+  # its own job, as in GitHub's template: deploying in the uploading job
+  # sometimes can't find the artifact ("No artifacts named github-pages")
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
       - id: pages
         uses: actions/deploy-pages@v5
