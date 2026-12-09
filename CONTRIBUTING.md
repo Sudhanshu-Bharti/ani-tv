@@ -73,7 +73,13 @@ ANI_TV_SHOTS=docs/screenshots go test -run TestScreenshots ./internal/ui
 
 ## Releasing (maintainers)
 
-Push a version tag. GitHub Actions builds every package with GoReleaser, publishes
+Check that episodes still play (miruro blocks GitHub's runners, so this only works locally):
+
+```sh
+go test -tags integration -run TestStreamLive ./internal/anicli
+```
+
+Then push a version tag. GitHub Actions builds every package with GoReleaser, publishes
 the GitHub Release, and updates the Homebrew formula and Scoop manifest in
 [homebrew-ani-tv](https://github.com/Sudhanshu-Bharti/homebrew-ani-tv).
 
