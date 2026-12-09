@@ -29,7 +29,7 @@ type episodesMsg struct {
 
 // fetchEpisodes asks the streaming site for episode titles AniList lacks.
 func (s *show) fetchEpisodes() tea.Cmd {
-	if len(s.media.StreamingEpisodes) > 0 {
+	if !s.missingTitles() {
 		return nil
 	}
 	ani, id, titles := s.m.d.Ani, s.id, []string{s.media.Title.English, s.media.Title.Romaji}
@@ -46,6 +46,16 @@ func (s *show) fetchEpisodes() tea.Cmd {
 		}
 		return nil
 	}
+}
+
+// missingTitles reports an aired episode AniList has no title for; it often stops part way through a season.
+func (s *show) missingTitles() bool {
+	for ep := 1; ep <= s.episodes() && s.aired(ep); ep++ {
+		if s.media.EpisodeTitle(ep) == "" {
+			return true
+		}
+	}
+	return false
 }
 
 type show struct {
@@ -76,15 +86,20 @@ func newShow(m *Model, id int) (screen, tea.Cmd) {
 	}
 }
 
-// episodes is the best known count: AniList, else ani-cli's, else what was watched + 1.
+// episodes is the best known count: AniList's total, else the most of what has
+// aired, what ani-cli found and what was watched + 1.
 func (s *show) episodes() int {
 	if s.media.Episodes > 0 {
 		return s.media.Episodes
 	}
-	if mt, ok := s.m.d.Lib.Matches[s.id]; ok && mt.Episodes > 0 {
-		return mt.Episodes
+	n := s.m.d.Lib.NextEp(s.id)
+	if mt, ok := s.m.d.Lib.Matches[s.id]; ok {
+		n = max(n, mt.Episodes)
 	}
-	return s.m.d.Lib.NextEp(s.id)
+	if na := s.media.NextAiringEpisode; na != nil { // airing: AniList has no total, but knows what's out
+		n = max(n, na.Episode-1)
+	}
+	return n
 }
 
 // next is the episode to play next, never past the last known episode.
@@ -106,7 +121,29 @@ func (s *show) title() string {
 	return ""
 }
 
-func (s *show) play(ep int) tea.Cmd { return s.playOrSave(ep, false) }
+// aired reports whether episode ep is out yet, as far as AniList knows.
+func (s *show) aired(ep int) bool {
+	if s.media.Status == "NOT_YET_RELEASED" {
+		return false
+	}
+	na := s.media.NextAiringEpisode
+	return na == nil || ep < na.Episode || na.AiringAt <= time.Now().Unix()
+}
+
+// notOut says when episode ep airs, in place of a lookup that can only fail.
+func (s *show) notOut(ep int) tea.Cmd {
+	if na := s.media.NextAiringEpisode; na != nil && na.Episode == ep {
+		return s.m.notify(fmt.Sprintf("Episode %d airs in %s.", ep, countdown(time.Until(time.Unix(na.AiringAt, 0)))))
+	}
+	return s.m.notify(fmt.Sprintf("Episode %d isn't out yet.", ep))
+}
+
+func (s *show) play(ep int) tea.Cmd {
+	if !s.aired(ep) {
+		return s.notOut(ep)
+	}
+	return s.playOrSave(ep, false)
+}
 
 func (s *show) partyPlay(ep int, room string) tea.Cmd {
 	p := s.playOrSave(ep, false)().(playMsg)
@@ -146,8 +183,11 @@ func (s *show) Update(msg tea.Msg) (screen, tea.Cmd) {
 			return s, s.fetchEpisodes()
 		}
 	case episodesMsg:
-		if msg.id == s.id && len(s.media.StreamingEpisodes) == 0 {
+		if msg.id == s.id {
 			for _, e := range msg.eps { // in AniList's form, so EpisodeTitle and EpisodeThumb read them
+				if s.media.EpisodeTitle(e.Number) != "" {
+					continue // AniList's own title wins
+				}
 				s.media.StreamingEpisodes = append(s.media.StreamingEpisodes,
 					anilist.StreamingEpisode{Title: fmt.Sprintf("Episode %d - %s", e.Number, e.Title), Thumbnail: e.Image})
 			}
@@ -195,10 +235,16 @@ func (s *show) Update(msg tea.Msg) (screen, tea.Cmd) {
 		case "p":
 			return s, s.play(s.next())
 		case "P", "shift+p":
+			if !s.aired(s.cur + 1) {
+				return s, s.notOut(s.cur + 1)
+			}
 			if s.m.canParty() {
 				return s, s.partyPlay(s.cur+1, newRoom(s.id, s.cur+1))
 			}
 		case "D":
+			if !s.aired(s.cur + 1) {
+				return s, s.notOut(s.cur + 1)
+			}
 			return s, s.playOrSave(s.cur+1, true)
 		case "w":
 			lib.ToggleWatchLater(s.id, s.title())
@@ -294,6 +340,11 @@ func (s *show) View(w, h int) string {
 		key   string
 	}{{play + "  p", "p"}, {"Watch party  P", "P"}, {fmt.Sprintf("⤓ Download ep %d  D", s.cur+1), "D"},
 		{list, "w"}, {other, "d"}, {"Wrong show?  r", "r"}}
+	if !s.aired(s.next()) {
+		btns = btns[3:] // nothing to play yet: the list comes first
+	} else if !s.aired(s.cur + 1) {
+		btns = append(btns[:2], btns[3:]...)
+	}
 
 	// the actions sit right under the title, wrapping when the row is too wide
 	by := lipgloss.Height(strings.Join(info, "\n"))
