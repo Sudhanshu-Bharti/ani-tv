@@ -26,3 +26,17 @@ func TestSearchLive(t *testing.T) {
 	}
 	t.Logf("missing deps: %v", d.CheckDeps())
 }
+
+// TestStreamLive finds a playable stream on the real site, sub and dub, as playing does.
+// Needs only network; the daily source-check workflow runs it.
+func TestStreamLive(t *testing.T) {
+	miruroBase = "https://miruro.cx" // other tests point it at a dead address
+	for _, dub := range []bool{false, true} {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		l, s, err := resolve(ctx, PlayOpts{Query: "frieren", AniList: 154587, Ep: 3, Dub: dub, Quality: "best"})
+		cancel()
+		if err != nil || l.url == "" {
+			t.Errorf("dub=%v: no stream for %q: %v", dub, s.title, err)
+		}
+	}
+}
