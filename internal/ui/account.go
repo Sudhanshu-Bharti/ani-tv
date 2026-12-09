@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
 	"runtime"
 	"slices"
@@ -85,6 +86,73 @@ func (m *Model) retrySync() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+type importedMsg struct {
+	entries []anilist.ListEntry
+	err     error
+}
+
+// importAniList fetches the linked account's anime list for onImported to merge.
+func (m *Model) importAniList() tea.Cmd {
+	if m.account.Token == "" {
+		return nil
+	}
+	al, a := m.d.AL, m.account
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		es, err := al.List(ctx, a.Token, a.Name)
+		return importedMsg{es, err}
+	}
+}
+
+// onImported merges an AniList list into the library. Like syncing, it never
+// moves progress backwards, and it adds no History: nothing was watched here.
+func (m *Model) onImported(msg importedMsg) tea.Cmd {
+	if msg.err != nil {
+		if errors.Is(msg.err, anilist.ErrSignedOut) {
+			m.setAccount(anilist.Account{})
+			return m.notify("AniList sign-in expired · link again in Settings")
+		}
+		return m.notify("Couldn't import from AniList: " + msg.err.Error())
+	}
+	lib := m.d.Lib
+	n := 0
+	for _, e := range msg.entries {
+		md := e.Media
+		if e.Status == "DROPPED" || md.ID == 0 {
+			continue
+		}
+		n++
+		lib.SetArt(md.ID, md.CoverImage.Large, md.CoverImage.Color)
+		s := lib.Ensure(md.ID, md.Name())
+		if md.Episodes > 0 {
+			s.Total = md.Episodes
+		}
+		if e.Progress == 0 {
+			if e.Status != "COMPLETED" && s.LastEp == 0 && s.ResumeEp == 0 && !lib.InWatchLater(md.ID) {
+				lib.WatchLater = append(lib.WatchLater, md.ID) // planned, or "watching" with nothing seen yet
+			}
+		} else {
+			for ep := 1; ep <= e.Progress; ep++ {
+				if !slices.Contains(s.Watched, ep) {
+					s.Watched = append(s.Watched, ep)
+				}
+			}
+			slices.Sort(s.Watched)
+			s.LastEp = max(s.LastEp, e.Progress)
+			lib.WatchLater = slices.DeleteFunc(lib.WatchLater, func(x int) bool { return x == md.ID })
+		}
+		if at := time.Unix(e.UpdatedAt, 0); e.UpdatedAt > 0 && at.After(s.UpdatedAt) {
+			s.UpdatedAt = at
+		}
+		if e.Status == "COMPLETED" && !slices.Contains(lib.Completed, md.ID) {
+			lib.Completed = append(lib.Completed, md.ID)
+		}
+	}
+	m.save()
+	return m.notify(fmt.Sprintf("Imported %d shows from AniList", n))
+}
+
 // openURL opens u in the default browser; if that fails, the dialog still shows the address.
 // A variable so tests don't open one.
 var openURL = func(u string) tea.Cmd {
@@ -140,7 +208,7 @@ func (d *linkModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
 			return d, nil
 		}
 		d.m.setAccount(anilist.Account{Token: msg.token, Name: msg.name})
-		return nil, tea.Batch(d.m.notify("Linked to AniList as "+msg.name), d.m.retrySync())
+		return nil, tea.Batch(d.m.notify("Linked to AniList as "+msg.name), d.m.retrySync(), d.m.importAniList())
 	case tea.KeyPressMsg:
 		if d.busy {
 			return d, nil

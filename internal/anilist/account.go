@@ -98,6 +98,45 @@ func (c *Client) SyncProgress(ctx context.Context, token string, id, ep int, don
 	return c.authed(ctx, token, q, map[string]any{"id": id, "p": ep, "s": status}, nil)
 }
 
+// ListEntry is one show on a user's AniList anime list.
+type ListEntry struct {
+	Status    string // CURRENT, PLANNING, COMPLETED, DROPPED, PAUSED, REPEATING
+	Progress  int
+	UpdatedAt int64
+	Media     Media
+}
+
+// List returns every entry on the user's anime list, private ones included.
+func (c *Client) List(ctx context.Context, token, user string) ([]ListEntry, error) {
+	q := `query($n:String,$c:Int){MediaListCollection(userName:$n,type:ANIME,chunk:$c,perChunk:500){hasNextChunk lists{isCustomList entries{status progress updatedAt media{id title{romaji english} episodes coverImage{large color}}}}}}`
+	var all []ListEntry
+	for chunk := 1; ; chunk++ {
+		var out struct {
+			Data struct {
+				MediaListCollection struct {
+					HasNextChunk bool
+					Lists        []struct {
+						IsCustomList bool
+						Entries      []ListEntry
+					}
+				}
+			} `json:"data"`
+		}
+		if err := c.authed(ctx, token, q, map[string]any{"n": user, "c": chunk}, &out); err != nil {
+			return nil, err
+		}
+		col := out.Data.MediaListCollection
+		for _, l := range col.Lists {
+			if !l.IsCustomList { // custom lists repeat shows already in a status list
+				all = append(all, l.Entries...)
+			}
+		}
+		if !col.HasNextChunk {
+			return all, nil
+		}
+	}
+}
+
 // authed runs a signed-in query; it never reads or writes the cache.
 func (c *Client) authed(ctx context.Context, token, q string, vars map[string]any, out any) error {
 	body, _ := json.Marshal(map[string]any{"query": q, "variables": vars})
