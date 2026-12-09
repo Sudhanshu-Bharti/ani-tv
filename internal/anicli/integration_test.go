@@ -28,7 +28,8 @@ func TestSearchLive(t *testing.T) {
 }
 
 // TestStreamLive finds a playable stream on the real site, sub and dub, as playing does.
-// Needs only network; the daily source-check workflow runs it.
+// Needs only network. Run it from your own computer before a release: miruro answers
+// GitHub's runners with HTTP 403, so it can't run in CI.
 func TestStreamLive(t *testing.T) {
 	miruroBase = "https://miruro.cx" // other tests point it at a dead address
 	for _, dub := range []bool{false, true} {
