@@ -29,8 +29,9 @@ type show struct {
 	err    error
 	cur    int // focused episode index (0-based)
 	desc   viewport.Model
-	going  bool   // typing an episode number after g
-	jump   string // the digits typed so far
+	going  bool     // typing an episode number after g
+	jump   string   // the digits typed so far
+	party  *playMsg // joining a watch party: play this once the show has loaded
 }
 
 func (s *show) Busy() bool { return !s.loaded && s.err == nil }
@@ -80,6 +81,12 @@ func (s *show) title() string {
 
 func (s *show) play(ep int) tea.Cmd { return s.playOrSave(ep, false) }
 
+func (s *show) partyPlay(ep int, room string) tea.Cmd {
+	p := s.playOrSave(ep, false)().(playMsg)
+	p.Room = room
+	return func() tea.Msg { return p }
+}
+
 // playOrSave plays episode ep, or downloads it when save is set.
 func (s *show) playOrSave(ep int, save bool) tea.Cmd {
 	p := playMsg{Download: save,
@@ -100,6 +107,11 @@ func (s *show) Update(msg tea.Msg) (screen, tea.Cmd) {
 			s.cur = s.next() - 1
 			if s.loaded && s.m.d.Lib.Shows[s.id] != nil {
 				s.m.d.Lib.SetArt(s.id, s.media.CoverImage.Large, s.media.CoverImage.Color)
+			}
+			if s.loaded && s.party != nil {
+				p := s.party
+				s.party, s.cur = nil, p.Ep-1
+				return s, s.partyPlay(p.Ep, p.Room)
 			}
 		}
 	case tea.KeyPressMsg:
@@ -144,6 +156,10 @@ func (s *show) Update(msg tea.Msg) (screen, tea.Cmd) {
 			return s, s.play(s.cur + 1)
 		case "p":
 			return s, s.play(s.next())
+		case "P", "shift+p":
+			if s.m.canParty() {
+				return s, s.partyPlay(s.cur+1, newRoom(s.id, s.cur+1))
+			}
 		case "D":
 			return s, s.playOrSave(s.cur+1, true)
 		case "w":
@@ -344,5 +360,5 @@ func (s *show) Hints() string {
 	if s.going {
 		return "type a number · enter go · esc cancel"
 	}
-	return "esc back · ↑↓ episode · enter play · p next · g go to ep · w My List · D download · d audio · r wrong show · J/K summary"
+	return "esc back · ↑↓ episode · enter play · p next · P watch party · g go to ep · w My List · D download · d audio · r wrong show · J/K summary"
 }

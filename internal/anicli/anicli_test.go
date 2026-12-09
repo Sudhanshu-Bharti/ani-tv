@@ -120,7 +120,7 @@ func TestPlayResumeFlags(t *testing.T) {
 	dir := t.TempDir()
 	d := &Driver{Shell: "sh", FakeDir: dir, PosDir: dir}
 	flags := envVal(d.PlayCmd(PlayOpts{Query: "x", Index: 1, Ep: 4, Quality: "best", Start: 600.7}).Env, "ANI_CLI_PLAYER_FLAGS")
-	for _, want := range []string{"--start=595", "--script=", "--script-opts=anitv-out="} {
+	for _, want := range []string{"--start=595", "--scripts-append=", "--script-opts-append=anitv-out="} {
 		if !strings.Contains(flags, want) {
 			t.Fatalf("flags %q missing %q", flags, want)
 		}

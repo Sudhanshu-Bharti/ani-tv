@@ -12,9 +12,9 @@ import (
 func installCmd(goos string) string {
 	switch goos {
 	case "windows":
-		return "scoop bucket add extras; scoop install git ani-cli mpv"
+		return "scoop bucket add extras; scoop install git ani-cli mpv syncplay"
 	case "darwin":
-		return "brew install ani-cli mpv"
+		return "brew install ani-cli mpv && brew install --cask syncplay"
 	}
 	return ""
 }
@@ -26,7 +26,7 @@ func installHint(goos string) string {
 	case "darwin":
 		return "Open Terminal and run:\n  " + installCmd(goos) + "\nNo Homebrew yet? Get it at https://brew.sh. Use mpv itself, not IINA."
 	default:
-		return "Install ani-cli and mpv with your package manager (native mpv, not Flatpak).\nSee https://github.com/pystardust/ani-cli#install"
+		return "Install ani-cli, mpv and Syncplay with your package manager (native mpv, not Flatpak).\nSee https://github.com/pystardust/ani-cli#install"
 	}
 }
 

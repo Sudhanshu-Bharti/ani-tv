@@ -25,8 +25,8 @@ curl -fsSL https://raw.githubusercontent.com/Sudhanshu-Bharti/ani-tv/main/instal
 ```
 
 Then type `ani-tv` to start. On Windows the installer sets up [Scoop](https://scoop.sh) if
-needed, plus ani-cli and mpv. On macOS and Linux it uses [Homebrew](https://brew.sh) when you
-have it (which also installs ani-cli and mpv); otherwise it puts ani-tv in `~/.local/bin` and
+needed, plus ani-cli, mpv and Syncplay. On macOS and Linux it uses [Homebrew](https://brew.sh) when you
+have it (which also installs ani-cli, mpv and, on macOS, Syncplay); otherwise it puts ani-tv in `~/.local/bin` and
 tells you what else to install.
 
 **Updating:** ani-tv tells you when a new version is out. Press `U` to see the command, or
@@ -66,12 +66,12 @@ Download the file for your computer from the
 | Linux | `ani-tv_<version>_linux_x86_64.tar.gz` |
 | Linux on ARM (Raspberry Pi 4/5) | `ani-tv_<version>_linux_arm64.tar.gz` |
 
-You also need ani-cli 5.2.1 or newer and mpv:
+You also need ani-cli 5.2.1 or newer and mpv, plus [Syncplay](https://syncplay.pl) for watch parties:
 
 | | |
 |-|-|
-| Windows | `scoop bucket add extras; scoop install git ani-cli mpv` |
-| macOS | `brew install ani-cli mpv` (use mpv itself, not IINA) |
+| Windows | `scoop bucket add extras; scoop install git ani-cli mpv syncplay` |
+| macOS | `brew install ani-cli mpv && brew install --cask syncplay` (use mpv itself, not IINA) |
 | Linux | your package manager; see the [ani-cli install guide](https://github.com/pystardust/ani-cli#install). Avoid the Flatpak mpv |
 
 If either is missing, ani-tv tells you what to run and can copy the command for you.
@@ -115,6 +115,7 @@ If you prefer the keyboard:
 | `/` | Search |
 | `w` | Add to or remove from My List |
 | `p` | Play the next episode (details page) |
+| `P` | Start a watch party on the chosen episode (needs Syncplay) |
 | `g` | Go to an episode number (details page) |
 | `D` | Download the selected episode to watch offline (details page) |
 | `d` | Switch between Japanese audio with subtitles and English dub |
@@ -149,6 +150,15 @@ a ⤓ in the episode list, and from then on plays from the file, even without in
 Downloads need `yt-dlp` or `ffmpeg` (`scoop install yt-dlp` / `brew install yt-dlp`).
 
 **Skipping intros.** If `ani-skip` is installed, Settings shows a "Skip intros" switch.
+
+**AniList.** Already track your anime on AniList? In Settings, choose AniList and press →
+to link your account. After each episode ani-tv updates your progress there, and marks the
+show completed after the last one. It never moves your progress backwards. Linking is
+optional; the sign-in token stays on your computer in `anilist.json`, next to your library.
+
+**Discord status.** Turn on "Discord status" in Settings and your Discord profile shows "Watching" with the show, episode and cover while mpv is open. It talks to the Discord app on your computer, and the status clears when mpv closes.
+
+**Watch parties.** Pick an episode and press `P` (the installer sets up [Syncplay](https://syncplay.pl), which does the syncing). ani-tv copies an invite like `ani-tv join anitv-154587-20-x7k2`; friends run it and their ani-tv plays the same episode, kept in sync with yours: pause, seek and chat (press enter in mpv) are shared. Friends without ani-tv can join that room in Syncplay on `syncplay.pl:8999`. Everyone streams their own copy, so a few seconds of drift at the start is normal while Syncplay lines you up.
 
 **When a show won't play.** ani-cli's video source changes often. The error message
 offers `u` to update ani-cli and try again, without leaving the app.

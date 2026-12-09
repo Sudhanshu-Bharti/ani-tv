@@ -7,7 +7,7 @@ import (
 )
 
 func TestInstallHint(t *testing.T) {
-	if !strings.Contains(installHint("windows"), "scoop install git ani-cli mpv") {
+	if !strings.Contains(installHint("windows"), "scoop install git ani-cli mpv syncplay") {
 		t.Fatal("windows hint")
 	}
 	if !strings.Contains(installHint("darwin"), "brew install ani-cli mpv") {

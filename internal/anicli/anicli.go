@@ -71,6 +71,9 @@ func NewDriver(cacheDir string) (*Driver, error) {
 	if err := os.WriteFile(filepath.Join(d.FakeDir, "rofi"), []byte(fakeRofi), 0o755); err != nil {
 		return nil, err
 	}
+	if err := os.WriteFile(filepath.Join(d.FakeDir, "syncplay-mpv"), []byte(syncplayMpv), 0o755); err != nil {
+		return nil, err
+	}
 	if err := os.WriteFile(filepath.Join(d.FakeDir, "resume.lua"), resumeLua, 0o644); err != nil {
 		return nil, err
 	}
@@ -155,6 +158,8 @@ type PlayOpts struct {
 	Quality string
 	Start   float64 // > 0: resume a few seconds before this position
 	Skip    bool    // skip intros (needs ani-skip)
+	Room    string  // set: a watch party, played through Syncplay in this room
+	Name    string  // what the others in the room see
 }
 
 func (d *Driver) PlayCmd(o PlayOpts) *exec.Cmd {
@@ -168,10 +173,15 @@ func (d *Driver) PlayCmd(o PlayOpts) *exec.Cmd {
 	args = append(args, "--exit-after-play", o.Query)
 	start := o.Start
 	env := []string{"ANI_CLI_PLAYER=" + MpvName}
+	if o.Room != "" {
+		env = d.partyEnv(o.Room, o.Name)
+		start = 0 // Syncplay puts everyone at the room's spot
+	}
 	if d.PosDir != "" {
 		os.Remove(filepath.Join(d.PosDir, posFile)) // never read a previous play's position
 		dir := filepath.ToSlash(d.PosDir)
-		flags := "--script=" + dir + "/resume.lua --script-opts=anitv-out=" + dir + "/" + posFile
+		// -append: in a watch party Syncplay passes its own mpv script and script options, which plain flags would replace
+		flags := "--scripts-append=" + dir + "/resume.lua --script-opts-append=anitv-out=" + dir + "/" + posFile
 		if start > 0 {
 			flags += " --start=" + strconv.Itoa(max(0, int(start)-5))
 		}

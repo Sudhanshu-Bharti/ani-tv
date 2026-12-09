@@ -66,6 +66,7 @@ type Settings struct {
 	Quality      string
 	HighContrast bool
 	SkipIntro    bool `json:",omitempty"`
+	Discord      bool `json:",omitempty"` // show what's playing on the Discord profile
 	Welcomed     bool // first-run welcome was shown
 }
 

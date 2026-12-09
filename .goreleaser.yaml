@@ -50,6 +50,9 @@ brews:
       - name: mpv
     install: |
       bin.install "ani-tv"
+    caveats: |
+      Watch parties (press P) need Syncplay. On macOS: brew install --cask syncplay
+      On Linux, install syncplay with your package manager.
     test: |
       system "#{bin}/ani-tv", "--version"
 
@@ -61,7 +64,7 @@ scoops:
     homepage: https://github.com/Sudhanshu-Bharti/ani-tv
     description: Terminal anime streaming app with cover art, built on ani-cli and mpv
     license: MIT
-    depends: ["git", "extras/ani-cli", "extras/mpv"]
+    depends: ["git", "extras/ani-cli", "extras/mpv", "extras/syncplay"]
     # Windows can't replace a running program: a running ani-tv made updates fail
     # half-way ("file in use"). Close it first; the library is saved on every change.
     pre_install:
@@ -80,7 +83,7 @@ winget:
     homepage: https://github.com/Sudhanshu-Bharti/ani-tv
     publisher_url: https://github.com/Sudhanshu-Bharti
     release_notes_url: "https://github.com/Sudhanshu-Bharti/ani-tv/releases/tag/{{ .Tag }}"
-    installation_notes: "ani-tv also needs ani-cli and mpv. Easiest: install Scoop (https://scoop.sh), then run: scoop bucket add extras; scoop install ani-cli mpv"
+    installation_notes: "ani-tv also needs ani-cli and mpv, plus Syncplay for watch parties. Easiest: install Scoop (https://scoop.sh), then run: scoop bucket add extras; scoop install ani-cli mpv syncplay"
     tags: [anime, tui, terminal, ani-cli, mpv]
     dependencies:
       - package_identifier: Git.Git
@@ -113,7 +116,7 @@ aurs:
     disable: '{{ if eq (envOrDefault "AUR_KEY" "") "" }}true{{ else }}false{{ end }}'
     private_key: "{{ .Env.AUR_KEY }}"
     git_url: ssh://aur@aur.archlinux.org/ani-tv-bin.git
-    depends: [ani-cli, mpv]
+    depends: [ani-cli, mpv, syncplay]
     optdepends:
       - "yt-dlp: download episodes for offline watching"
       - "ani-skip: skip intros"

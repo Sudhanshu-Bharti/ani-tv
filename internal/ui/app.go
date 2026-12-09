@@ -39,6 +39,9 @@ type Deps struct {
 	Missing []string
 	Img     *img.Store
 	CanSkip bool // ani-skip is installed, so intros can be skipped
+	// CanParty: Syncplay is installed. Join: a watch party room to join at start.
+	CanParty bool
+	Join     string
 	// CanDownload: yt-dlp or ffmpeg is installed. DownloadDir: where episodes go.
 	CanDownload bool
 	DownloadDir string
@@ -47,6 +50,8 @@ type Deps struct {
 	Version       string
 	LatestRelease func(context.Context) (string, error)
 	UpgradeCmd    string
+	// AccountPath is where a linked AniList account is kept ("" = linking off).
+	AccountPath string
 }
 
 // screen is one page. Pages receive every non-key message so async results
@@ -71,6 +76,8 @@ type playMsg struct {
 	Ep     int
 	// Download saves the episode instead of playing it (same matching flow).
 	Download bool
+	// Room is set for a watch party: played through Syncplay in this room.
+	Room string
 }
 
 type playDoneMsg struct {
@@ -107,12 +114,16 @@ type Model struct {
 	want      map[string]bool // cover urls seen in the last render, not yet requested
 	requested map[string]bool
 	gfx       *graphics
+	account   anilist.Account // linked AniList user, if any
 }
 
 func New(d Deps) *Model {
 	m := &Model{d: d, want: map[string]bool{}, requested: map[string]bool{}, gfx: newGraphics(os.Getenv),
 		spin: spinner.New(spinner.WithSpinner(spinner.MiniDot)), downloading: map[string]bool{}}
 	setTheme(d.Lib != nil && d.Lib.Settings.HighContrast)
+	if d.AccountPath != "" {
+		m.account = anilist.LoadAccount(d.AccountPath)
+	}
 	if d.Lib != nil && !d.Lib.Settings.Welcomed && len(d.Missing) == 0 {
 		m.modal = &welcomeModal{m: m}
 	}
@@ -131,7 +142,11 @@ func (m *Model) Init() tea.Cmd {
 	if len(m.d.Missing) > 0 {
 		return nil
 	}
-	return tea.Batch(loadTrending(m.d.AL), loadPopular(m.d.AL), m.gfx.cellSizeQuery(), m.checkUpdate())
+	var join tea.Cmd
+	if room := m.d.Join; room != "" {
+		join = func() tea.Msg { return joinMsg{room} }
+	}
+	return tea.Batch(loadTrending(m.d.AL), loadPopular(m.d.AL), m.gfx.cellSizeQuery(), m.checkUpdate(), join)
 }
 
 func (m *Model) save() {
@@ -293,6 +308,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case uv.CellSizeEvent:
 		m.gfx.setCellSize(msg.Width, msg.Height)
 		return nil
+	case syncDoneMsg:
+		return m.onSynced(msg)
 	case latestMsg:
 		return m.onLatest(msg)
 	case imgLoadedMsg:
@@ -313,6 +330,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return cmd
 	case playMsg:
 		return m.startPlay(msg)
+	case joinMsg:
+		return m.join(msg.room)
 	case findMsg, pickedMsg, playDoneMsg, updateDoneMsg, downloadDoneMsg:
 		return m.handlePlay(msg)
 	}

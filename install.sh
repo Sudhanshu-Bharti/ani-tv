@@ -15,6 +15,10 @@ if command -v brew >/dev/null 2>&1 && [ -z "${ANI_TV_NO_BREW:-}" ]; then
     else
         brew install "$repo/ani-tv"
     fi
+    # Syncplay (watch parties) is a cask, which a formula can't depend on.
+    if [ "$(uname -s)" = Darwin ] && ! brew list --cask syncplay >/dev/null 2>&1; then
+        brew install --cask syncplay || echo "Couldn't install Syncplay; watch parties need it: brew install --cask syncplay"
+    fi
     echo
     echo "Done! Type:  ani-tv"
     exit 0
@@ -61,10 +65,11 @@ esac
 missing=""
 command -v ani-cli >/dev/null 2>&1 || missing="$missing ani-cli"
 command -v mpv >/dev/null 2>&1 || missing="$missing mpv"
+command -v syncplay >/dev/null 2>&1 || missing="$missing syncplay"
 if [ -n "$missing" ]; then
     echo
     echo "ani-tv also needs:$missing"
-    echo "Install them with your package manager (native mpv, not Flatpak)."
+    echo "Install them with your package manager (native mpv, not Flatpak). Syncplay is only for watch parties."
     echo "See https://github.com/pystardust/ani-cli#install"
 fi
 echo

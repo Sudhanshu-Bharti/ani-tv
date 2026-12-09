@@ -25,13 +25,17 @@ func main() {
 		fmt.Println("ani-tv", version)
 		return
 	}
-	if err := run(); err != nil {
+	join := ""
+	if len(os.Args) > 2 && os.Args[1] == "join" {
+		join = os.Args[2]
+	}
+	if err := run(join); err != nil {
 		fmt.Fprintln(os.Stderr, "ani-tv:", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func run(join string) error {
 	libPath, err := library.DefaultPath()
 	if err != nil {
 		return err
@@ -51,9 +55,12 @@ func run() error {
 	}
 	d := ui.Deps{Lib: lib, AL: anilist.New(cache), Ani: drv, Missing: drv.CheckDeps(), Img: img.NewStore(filepath.Join(cache, "img")),
 		CanSkip:     drv.Has("ani-skip"),
+		CanParty:    drv.Syncplay() != "",
 		CanDownload: drv.Has("yt-dlp") || drv.Has("ffmpeg"),
 		DownloadDir: downloadDir(),
 		Version:     version,
+		Join:        join,
+		AccountPath: filepath.Join(filepath.Dir(libPath), "anilist.json"),
 		LatestRelease: func(ctx context.Context) (string, error) {
 			return updates.Latest(ctx, updates.LatestURL, filepath.Join(cache, "latest-release.txt"))
 		},

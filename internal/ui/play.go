@@ -14,6 +14,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"ani-tv/internal/anicli"
+	"ani-tv/internal/discord"
 	"ani-tv/internal/library"
 	"ani-tv/internal/match"
 )
@@ -38,10 +39,24 @@ func (m *Model) coverOf(id int) string {
 	return ""
 }
 
+// showOnDiscord puts the episode on the user's Discord profile until stop is called.
+func (m *Model) showOnDiscord(p playMsg) (stop func()) {
+	if discord.AppID == "" || !m.d.Lib.Settings.Discord {
+		return func() {}
+	}
+	state := fmt.Sprintf("Episode %d", p.Ep)
+	if p.Total > 0 {
+		state += fmt.Sprintf(" of %d", p.Total)
+	}
+	return discordShow(discord.Activity{Title: p.Title, State: state, Image: m.coverOf(p.ID), Start: time.Now()})
+}
+
+var discordShow = discord.Show // a variable so tests don't need Discord
+
 func (m *Model) startPlay(p playMsg) tea.Cmd {
 	switch {
 	case !p.Download:
-		if path := m.downloadedFile(p); path != "" {
+		if path := m.downloadedFile(p); path != "" && p.Room == "" { // a party streams, so everyone's video matches
 			return m.playFile(p, path)
 		}
 	case !m.d.CanDownload:
@@ -143,7 +158,7 @@ func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 		// no report (mpv without Lua) keeps the old rule: closing counts as watched
 		m.d.Lib.MarkWatched(msg.p.ID, msg.p.Title, total, msg.p.Ep, time.Now())
 		m.save()
-		watched := m.notify(fmt.Sprintf("Watched ep %d ✓", msg.p.Ep))
+		watched := tea.Batch(m.notify(fmt.Sprintf("Watched ep %d ✓", msg.p.Ep)), m.syncAniList(msg.p.ID))
 		if total > 0 && msg.p.Ep < total {
 			next := msg.p
 			next.Ep++
@@ -162,25 +177,33 @@ func (m *Model) playWith(p playMsg, mt library.Match) tea.Cmd {
 	if p.Download {
 		return m.startDownload(p, mt)
 	}
-	m.modal = &msgModal{m: m, locked: true, cover: m.coverOf(p.ID),
+	modal := &msgModal{m: m, locked: true, cover: m.coverOf(p.ID),
 		title: "▶ Playing " + p.Title,
 		text: fmt.Sprintf("Episode %d\n\n", p.Ep) +
 			dimStyle.Render("The video opens in its own window (mpv).\nClose mpv to come back — the episode is then marked as watched.")}
+	m.modal = modal
+	var copyInvite tea.Cmd
+	if p.Room != "" {
+		modal.text = partyText(p)
+		copyInvite = tea.SetClipboard("ani-tv join " + p.Room)
+	}
 	start, _ := m.d.Lib.ResumeAt(p.ID, p.Ep)
 	set := m.d.Lib.Settings
 	cmd := m.d.Ani.PlayCmd(anicli.PlayOpts{Query: mt.Query, Index: mt.Index, Ep: p.Ep, Dub: m.dubFor(p.ID),
-		Quality: set.Quality, Start: start, Skip: set.SkipIntro && m.d.CanSkip})
+		Quality: set.Quality, Start: start, Skip: set.SkipIntro && m.d.CanSkip, Room: p.Room, Name: m.partyName()})
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	return func() tea.Msg {
+	stop := m.showOnDiscord(p)
+	return tea.Batch(copyInvite, func() tea.Msg {
 		err := cmd.Run()
+		stop()
 		if err != nil {
 			if l := lastLine(stderr.String()); l != "" {
 				err = fmt.Errorf("%s (%w)", l, err)
 			}
 		}
 		return playDoneMsg{ID: p.ID, Ep: p.Ep, Err: err, p: p}
-	}
+	})
 }
 
 var ansiRe = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
@@ -294,7 +317,10 @@ func (m *Model) playFile(p playMsg, path string) tea.Cmd {
 		text: fmt.Sprintf("Episode %d · downloaded\n\n", p.Ep) + dimStyle.Render("Close mpv to come back.")}
 	start, _ := m.d.Lib.ResumeAt(p.ID, p.Ep)
 	cmd := m.d.Ani.PlayFileCmd(path, start, fmt.Sprintf("%s Episode %d", p.Title, p.Ep))
+	stop := m.showOnDiscord(p)
 	return func() tea.Msg {
-		return playDoneMsg{ID: p.ID, Ep: p.Ep, Err: cmd.Run(), p: p}
+		err := cmd.Run()
+		stop()
+		return playDoneMsg{ID: p.ID, Ep: p.Ep, Err: err, p: p}
 	}
 }

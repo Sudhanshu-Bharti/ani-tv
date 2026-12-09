@@ -10,6 +10,8 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"ani-tv/internal/anicli"
+	"ani-tv/internal/anilist"
+	"ani-tv/internal/discord"
 	"ani-tv/internal/library"
 )
 
@@ -127,6 +129,7 @@ var helpKeys = []struct{ group, keys, what string }{
 	{"Watching", "enter", "watch (Continue watching) or see details"},
 	{"", "o", "see a show's details"},
 	{"", "p", "watch the next episode (details page)"},
+	{"", "P", "start a watch party (needs Syncplay)"},
 	{"", "g", "go to an episode number (details page)"},
 	{"", "d", "switch Japanese audio + subtitles / English dub"},
 	{"", "r", "wrong show played? re-match it next time"},
@@ -215,17 +218,25 @@ func (s *settingsModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
 		if ks == "left" || ks == "h" {
 			step = len(qualities) - 1
 		}
-		switch s.row {
-		case 0:
+		switch s.keys()[s.row] {
+		case "audio":
 			set.Dub = !set.Dub
-		case 1:
+		case "quality":
 			i := max(0, slices.Index(qualities, set.Quality))
 			set.Quality = qualities[(i+step)%len(qualities)]
-		case 2:
+		case "contrast":
 			set.HighContrast = !set.HighContrast
 			setTheme(set.HighContrast)
-		case 3:
+		case "skip":
 			set.SkipIntro = !set.SkipIntro
+		case "discord":
+			set.Discord = !set.Discord
+		case "anilist":
+			if s.m.account.Token != "" {
+				s.m.setAccount(anilist.Account{})
+				return s, s.m.notify("Unlinked AniList")
+			}
+			return newLinkModal(s.m)
 		}
 		s.m.save()
 	}
@@ -252,38 +263,61 @@ func (s *settingsModal) View(w, h int) string {
 	if set.HighContrast {
 		contrast = "On"
 	}
-	label := func(i int, s2 string) string {
-		if i == s.row {
+	label := func(key, s2 string) string {
+		if s.keys()[s.row] == key {
 			return selStyle.Render("▸ " + s2)
 		}
 		return "  " + s2
 	}
 	rows := []string{
 		titleStyle.Render("Settings"), "",
-		label(0, fmt.Sprintf("%-15s", "Audio")) + opt([]string{audioName(false), audioName(true)}, audio),
+		label("audio", fmt.Sprintf("%-15s", "Audio")) + opt([]string{audioName(false), audioName(true)}, audio),
 		"",
-		label(1, fmt.Sprintf("%-15s", "Video quality")) + opt(qualities, set.Quality),
+		label("quality", fmt.Sprintf("%-15s", "Video quality")) + opt(qualities, set.Quality),
 		"",
-		label(2, fmt.Sprintf("%-15s", "High contrast")) + opt([]string{"Off", "On"}, contrast),
+		label("contrast", fmt.Sprintf("%-15s", "High contrast")) + opt([]string{"Off", "On"}, contrast),
 	}
 	if s.m.d.CanSkip {
 		skip := "Off"
 		if set.SkipIntro {
 			skip = "On"
 		}
-		rows = append(rows, "", label(3, fmt.Sprintf("%-15s", "Skip intros"))+opt([]string{"Off", "On"}, skip))
+		rows = append(rows, "", label("skip", fmt.Sprintf("%-15s", "Skip intros"))+opt([]string{"Off", "On"}, skip))
+	}
+	if discord.AppID != "" {
+		on := "Off"
+		if set.Discord {
+			on = "On"
+		}
+		rows = append(rows, "", label("discord", fmt.Sprintf("%-15s", "Discord status"))+opt([]string{"Off", "On"}, on))
+	}
+	if s.m.canLink() {
+		state, act := "Not linked", "→ link"
+		if a := s.m.account; a.Token != "" {
+			state, act = "Linked as "+a.Name, "→ unlink"
+		}
+		rows = append(rows, "", label("anilist", fmt.Sprintf("%-15s", "AniList"))+" "+state+"  "+dimStyle.Render(act))
 	}
 	rows = append(rows, "", dimStyle.Render("Change audio for one show: press d on its page."))
 	return strings.Join(rows, "\n")
 }
 
-// rows is how many settings are shown (Skip intros needs ani-skip).
-func (s *settingsModal) rows() int {
+// keys names the settings shown, in order; some need a tool or an app id.
+func (s *settingsModal) keys() []string {
+	k := []string{"audio", "quality", "contrast"}
 	if s.m.d.CanSkip {
-		return 4
+		k = append(k, "skip")
 	}
-	return 3
+	if discord.AppID != "" {
+		k = append(k, "discord")
+	}
+	if s.m.canLink() {
+		k = append(k, "anilist")
+	}
+	return k
 }
+
+func (s *settingsModal) rows() int { return len(s.keys()) }
 
 func (s *settingsModal) Hints() string { return "↑↓ choose · ←→ change · esc close" }
 

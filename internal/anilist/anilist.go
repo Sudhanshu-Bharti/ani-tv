@@ -1,4 +1,5 @@
-// Package anilist reads public anime metadata from AniList (no auth) with a file cache.
+// Package anilist reads public anime metadata from AniList with a file cache, and, for a
+// linked account, syncs watch progress.
 package anilist
 
 import (
@@ -194,7 +195,7 @@ func (c *Client) query(ctx context.Context, q string, vars map[string]any, ttl t
 			return nil
 		}
 	}
-	b, netErr := c.fetch(ctx, body)
+	b, netErr := c.fetch(ctx, body, "")
 	if netErr == nil {
 		if err := json.Unmarshal(b, out); err != nil {
 			return err
@@ -209,13 +210,16 @@ func (c *Client) query(ctx context.Context, q string, vars map[string]any, ttl t
 	return netErr
 }
 
-func (c *Client) fetch(ctx context.Context, body []byte) ([]byte, error) {
+func (c *Client) fetch(ctx context.Context, body []byte, token string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return nil, err
@@ -225,7 +229,12 @@ func (c *Client) fetch(ctx context.Context, body []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode != http.StatusOK {
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized && token != "":
+		return nil, ErrSignedOut
+	case resp.StatusCode == http.StatusBadRequest && token != "":
+		return b, nil // GraphQL errors come back as 400 with a body that says why
+	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("anilist: HTTP %d", resp.StatusCode)
 	}
 	return b, nil

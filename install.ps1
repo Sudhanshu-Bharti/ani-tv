@@ -1,6 +1,6 @@
 # ani-tv installer for Windows.
 #   irm https://raw.githubusercontent.com/Sudhanshu-Bharti/ani-tv/main/install.ps1 | iex
-# Installs Scoop if needed, then ani-tv with git, ani-cli and mpv. Run it again to update.
+# Installs Scoop if needed, then ani-tv with git, ani-cli, mpv and Syncplay (watch parties). Run it again to update.
 $ErrorActionPreference = 'Stop'
 
 if (-not (Get-Command scoop -ErrorAction SilentlyContinue)) {
@@ -28,6 +28,9 @@ if (Test-Path (Join-Path $root 'apps\ani-tv\current')) {
 } else {
     scoop install ani-tv/ani-tv
 }
+
+# Scoop installs dependencies only on first install, so add Syncplay for people updating.
+if (-not (Test-Path (Join-Path $root 'apps\syncplay\current'))) { scoop install extras/syncplay }
 
 Write-Host ''
 Write-Host 'Done! Open a new terminal and type:  ani-tv' -ForegroundColor Green
