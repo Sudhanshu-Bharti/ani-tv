@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Tests never reach the real site; ones that need it start fakeMiruro.
@@ -18,7 +19,7 @@ const searchPage = `<html>
 // watchPage: sub track with two servers (an HLS master playlist and a direct mp4),
 // a provider whose English subtitle is hoisted into a variable, and a dub track.
 func watchPage(base string) string {
-	return `<script>var a=[];a[0]={language:"en",file:"` + base + `/hoisted.vtt"};x={tracks:[{track:"sub",providers:[{provider:"sun",subtitles:a,servers:[{server:"icarus",headers:{Origin:"https://ultracloud.cc",Referer:"https://ultracloud.cc/"},embed:null,streams:[{url:"` + base + `/hls/master.m3u8",format:"hls",quality:null}]},{server:"vault",headers:{Referer:"https://vault.example/play"},streams:[{url:"` + base + `/ep1.mp4",format:"mp4",quality:"720"}]}]}]},{track:"dub",providers:[{provider:"moon",servers:[{server:"d1",headers:{Referer:"https://d.example/"},streams:[{url:"` + base + `/dub.mp4",format:"mp4",quality:"480"}]}]}]}],config:{}}</script>`
+	return `<script>var a=[];a[0]={language:"en",file:"` + base + `/hoisted.vtt"};x={tracks:[{track:"sub",providers:[{provider:"sun",subtitles:a,servers:[{server:"icarus",headers:{Origin:"https://ultracloud.cc",Referer:"https://ultracloud.cc/"},embed:null,streams:[{url:"` + base + `/hls/master.m3u8",format:"hls",quality:null}]},{server:"vault",headers:{Referer:"https://vault.example/play"},streams:[{url:"` + base + `/ep1.mp4",format:"mp4",quality:"720"}]},{server:"dead",headers:{},streams:[{url:"` + base + `/hang.m3u8",format:"hls"}]}]}]},{track:"dub",providers:[{provider:"moon",servers:[{server:"d1",headers:{Referer:"https://d.example/"},streams:[{url:"` + base + `/dub.mp4",format:"mp4",quality:"480"}]}]}]}],config:{}}</script>`
 }
 
 const master = "#EXTM3U\r\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"audio/en.m3u8\",DEFAULT=YES\r\n" +
@@ -35,6 +36,11 @@ func fakeMiruro(t *testing.T) (base string, hdrs *[]http.Header) {
 			w.Write([]byte(searchPage))
 		case strings.HasPrefix(r.URL.Path, "/watch/wHWR/"):
 			w.Write([]byte(watchPage(s.URL)))
+		case r.URL.Path == "/hang.m3u8": // a server that never answers in time
+			select {
+			case <-r.Context().Done():
+			case <-time.After(3 * time.Second):
+			}
 		case r.URL.Path == "/hls/master.m3u8":
 			got = append(got, r.Header.Clone())
 			w.Write([]byte(master))
@@ -101,5 +107,22 @@ func TestMiruroFailureFallsBack(t *testing.T) {
 	fakeMiruro(t)
 	if _, _, err := resolve(context.Background(), PlayOpts{Query: "frieren", Index: 9, Ep: 1}); err == nil {
 		t.Fatal("index past the results resolved")
+	}
+}
+
+func TestMiruroDoesNotWaitForDeadServers(t *testing.T) {
+	base, _ := fakeMiruro(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel() // lets the hanging handler go
+	old := straggle
+	straggle = 100 * time.Millisecond
+	defer func() { straggle = old }()
+	start := time.Now()
+	l, _, err := resolve(ctx, PlayOpts{Query: "frieren", Index: 1, Ep: 1, Quality: "best"})
+	if err != nil || l.url != base+"/abs/1080.m3u8" {
+		t.Fatalf("got %+v %v", l, err)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("waited %v for a dead server", d)
 	}
 }

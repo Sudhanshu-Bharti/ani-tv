@@ -25,6 +25,7 @@ var (
 	miruroBase  = "https://miruro.cx"
 	miruroAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 	httpClient  = &http.Client{Timeout: 10 * time.Second}
+	straggle    = time.Second
 )
 
 func get(ctx context.Context, u string, hdr map[string]string) (string, error) {
@@ -234,9 +235,16 @@ func trackLinks(ctx context.Context, chunk, hoisted string) []link {
 			}
 		}
 	}
-	// ani-cli fetches each playlist one after another; in parallel, keeping its order
+	// ani-cli fetches each playlist one after another; in parallel, keeping its order.
+	// A dead server would hold everything up to the 10s timeout, so once one has
+	// answered the rest get `straggle` to catch up.
 	res := make([][]link, len(jobs))
-	var wg sync.WaitGroup
+	var (
+		wg    sync.WaitGroup
+		mu    sync.Mutex
+		once  sync.Once
+		first = make(chan struct{})
+	)
 	for i, j := range jobs {
 		if !j.hls {
 			j.base.url = j.url
@@ -250,12 +258,30 @@ func trackLinks(ctx context.Context, chunk, hoisted string) []link {
 		go func() {
 			defer wg.Done()
 			pl, err := get(ctx, j.url, map[string]string{"Origin": j.base.origin, "Referer": j.base.referer})
-			if err == nil {
-				res[i] = variants(pl, j.url, j.base)
+			if err != nil {
+				return
+			}
+			v := variants(pl, j.url, j.base)
+			mu.Lock()
+			res[i] = v
+			mu.Unlock()
+			if len(v) > 0 {
+				once.Do(func() { close(first) })
 			}
 		}()
 	}
-	wg.Wait()
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-first:
+		select {
+		case <-done:
+		case <-time.After(straggle):
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
 	return slices.Concat(res...)
 }
 
@@ -338,7 +364,7 @@ func pick(ls []link, quality string) link {
 
 // mpvArgs are the flags ani-cli gives mpv for l, before its own extra flags.
 func (l link) mpvArgs() []string {
-	a := []string{"--referrer=" + l.referer}
+	a := []string{"--force-window=immediate", "--referrer=" + l.referer} // the window shows while the stream connects
 	if l.origin != "" {
 		a = append(a, "--http-header-fields=Origin: "+l.origin)
 	}
