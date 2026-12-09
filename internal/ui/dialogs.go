@@ -135,7 +135,7 @@ var helpKeys = []struct{ group, keys, what string }{
 	{"", "r", "wrong show played? re-match it next time"},
 	{"", "J  K", "scroll the story summary"},
 	{"Your list", "w", "save to or remove from My List"},
-	{"", "[  ]", "switch My List tabs"},
+	{"", "[  ]", "switch My List tabs · previous / next season (details)"},
 	{"", "f", "filter My List by name"},
 	{"Other", "s", "settings: audio, quality, high contrast"},
 	{"", "q", "quit"},

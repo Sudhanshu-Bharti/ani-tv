@@ -241,6 +241,15 @@ func (s *show) Update(msg tea.Msg) (screen, tea.Cmd) {
 			if s.m.canParty() {
 				return s, s.partyPlay(s.cur+1, newRoom(s.id, s.cur+1))
 			}
+		case "[", "]":
+			prev, next := s.media.Seasons()
+			to := next
+			if msg.String() == "[" {
+				to = prev
+			}
+			if to != nil {
+				return newShow(s.m, to.ID) // in place: esc still goes back to where you came from
+			}
 		case "D":
 			if !s.aired(s.cur + 1) {
 				return s, s.notOut(s.cur + 1)
@@ -340,6 +349,19 @@ func (s *show) View(w, h int) string {
 		key   string
 	}{{play + "  p", "p"}, {"Watch party  P", "P"}, {fmt.Sprintf("⤓ Download ep %d  D", s.cur+1), "D"},
 		{list, "w"}, {other, "d"}, {"Wrong show?  r", "r"}}
+	if prev, next := s.media.Seasons(); prev != nil || next != nil {
+		var seasons []struct {
+			label string
+			key   string
+		}
+		if prev != nil {
+			seasons = append(seasons, struct{ label, key string }{"◀ " + strings.TrimRight(fit(prev.Name(), 32), " ") + "  [", "["})
+		}
+		if next != nil {
+			seasons = append(seasons, struct{ label, key string }{strings.TrimRight(fit(next.Name(), 32), " ") + " ▶  ]", "]"})
+		}
+		btns = append(btns[:len(btns)-1], append(seasons, btns[len(btns)-1])...)
+	}
 	if !s.aired(s.next()) {
 		btns = btns[3:] // nothing to play yet: the list comes first
 	} else if !s.aired(s.cur + 1) {
@@ -458,6 +480,9 @@ func (s *show) episodeList(w, h, oy int) string {
 func (s *show) Hints() string {
 	if s.going {
 		return "type a number · enter go · esc cancel"
+	}
+	if prev, next := s.media.Seasons(); prev != nil || next != nil {
+		return "esc back · ↑↓ episode · enter play it · [ ] season · g go to ep · ? all keys"
 	}
 	return "esc back · ↑↓ episode · enter play it · g go to ep · J/K scroll summary · ? all keys"
 }

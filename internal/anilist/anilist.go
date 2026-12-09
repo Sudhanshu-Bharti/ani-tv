@@ -42,7 +42,51 @@ type Media struct {
 		AiringAt int64 `json:"airingAt"`
 	} `json:"nextAiringEpisode"`
 	StreamingEpisodes []StreamingEpisode `json:"streamingEpisodes"` // only filled by Get
+	Relations         struct {
+		Edges []struct {
+			RelationType string  `json:"relationType"`
+			Node         Related `json:"node"`
+		} `json:"edges"`
+	} `json:"relations"` // only filled by Get
 }
+
+// Related is a show linked to another, such as its sequel.
+type Related struct {
+	ID     int    `json:"id"`
+	Type   string `json:"type"`
+	Format string `json:"format"`
+	Title  struct {
+		Romaji  string `json:"romaji"`
+		English string `json:"english"`
+	} `json:"title"`
+}
+
+func (r Related) Name() string {
+	if r.Title.English != "" {
+		return r.Title.English
+	}
+	return r.Title.Romaji
+}
+
+// Seasons returns the season before and after this one, preferring a series
+// over a movie or special when AniList links both; nil when there is none.
+func (m Media) Seasons() (prev, next *Related) {
+	pick := func(rel string) *Related {
+		var best *Related
+		for i, e := range m.Relations.Edges {
+			if e.RelationType != rel || e.Node.Type != "ANIME" {
+				continue
+			}
+			if best == nil || (!series(best.Format) && series(e.Node.Format)) {
+				best = &m.Relations.Edges[i].Node
+			}
+		}
+		return best
+	}
+	return pick("PREQUEL"), pick("SEQUEL")
+}
+
+func series(format string) bool { return format == "TV" || format == "TV_SHORT" || format == "ONA" }
 
 // StreamingEpisode is titled "Episode n - Title".
 type StreamingEpisode struct {
@@ -153,7 +197,7 @@ func (c *Client) Popular(ctx context.Context, season string, year int) ([]Media,
 }
 
 func (c *Client) Get(ctx context.Context, id int) (Media, error) {
-	q := `query($id:Int){Media(id:$id,type:ANIME){` + fields + ` streamingEpisodes{title thumbnail}}}`
+	q := `query($id:Int){Media(id:$id,type:ANIME){` + fields + ` streamingEpisodes{title thumbnail} relations{edges{relationType node{id type format title{romaji english}}}}}}`
 	var out struct {
 		Data struct{ Media Media } `json:"data"`
 	}

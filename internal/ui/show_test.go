@@ -166,3 +166,23 @@ func TestAiringShowCountsAiredEpisodes(t *testing.T) {
 	m := openShow(t, d)
 	mustContain(t, m, "0 of 10 watched")
 }
+
+func TestSeasonSwitcher(t *testing.T) {
+	d, _ := testDeps(t)
+	d.AL = fakeAniListShow(t, `{"data":{"Media":{"id":154587,"title":{"romaji":"Clover"},"episodes":12,"relations":{"edges":[
+		{"relationType":"SEQUEL","node":{"id":9,"type":"ANIME","format":"MOVIE","title":{"romaji":"Clover Movie"}}},
+		{"relationType":"SEQUEL","node":{"id":8,"type":"ANIME","format":"TV","title":{"romaji":"Clover Season 2"}}},
+		{"relationType":"ADAPTATION","node":{"id":7,"type":"MANGA","format":"MANGA","title":{"romaji":"Clover Manga"}}}]}}}}`)
+	m := openShow(t, d)
+	mustContain(t, m, "Clover Season 2 ▶", "[ ] season")
+	if strings.Contains(view(m), "◀") {
+		t.Fatal("offers a previous season when there is none")
+	}
+	m = send(m, key("]"))
+	if s, ok := m.(*Model).top().(*show); !ok || s.id != 8 {
+		t.Fatalf("] didn't open the next series season: %#v", m.(*Model).top())
+	}
+	if n := len(m.(*Model).stack); n != 1 {
+		t.Fatalf("season switch pushed a screen: stack %d", n)
+	}
+}
