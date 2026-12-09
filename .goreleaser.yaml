@@ -87,7 +87,11 @@ winget:
     tags: [anime, tui, terminal, ani-cli, mpv]
     dependencies:
       - package_identifier: Git.Git
-    skip_upload: '{{ if eq (envOrDefault "WINGET_GITHUB_TOKEN" "") "" }}true{{ else }}false{{ end }}'
+    # Paused while the first submission (winget-pkgs#501731, v0.7.1) waits for review: each
+    # release opened another "New package" PR. Once it's merged, restore
+    #   '{{ if eq (envOrDefault "WINGET_GITHUB_TOKEN" "") "" }}true{{ else }}false{{ end }}'
+    # and change the title below to "New version".
+    skip_upload: true
     # winget-pkgs convention for titles; later releases would say "New version"
     commit_msg_template: "New package: {{ .PackageIdentifier }} version {{ .Version }}"
     commit_author:
