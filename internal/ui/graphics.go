@@ -244,6 +244,20 @@ func (g *graphics) needPaint(frame string, ps []placement) []placement {
 	return out
 }
 
+// placementsGone reports an image in old that isn't in new at the same place.
+func placementsGone(old, new []placement) bool {
+	live := map[string]bool{}
+	for _, p := range new {
+		live[p.key()] = true
+	}
+	for _, p := range old {
+		if !live[p.key()] {
+			return true
+		}
+	}
+	return false
+}
+
 // afterRender schedules a repaint for images the new frame needs.
 func (m *Model) gfxAfterRender(frame string) tea.Cmd {
 	g := m.gfx
@@ -255,6 +269,7 @@ func (m *Model) gfxAfterRender(frame string) tea.Cmd {
 	}
 	ps := g.findPlacements(frame)
 	g.order = g.order[:0]
+	gone := placementsGone(g.prev, ps)
 	need := g.needPaint(frame, ps)
 	g.prev, g.prevFrame = ps, frame
 	live := map[string]bool{}
@@ -269,12 +284,17 @@ func (m *Model) gfxAfterRender(frame string) tea.Cmd {
 	for _, p := range need {
 		g.pending[p.key()] = p
 	}
-	// Only a frame that needs new paints restarts the cycle. Paint/raw messages
-	// re-render an unchanged frame; bumping gen for them made every paint stale.
-	if len(need) == 0 {
+	// Only a frame that needs new paints, or drops an image, restarts the cycle.
+	// Paint/raw messages re-render an unchanged frame; bumping gen for them made
+	// every paint stale. A dropped image must bump it: a paint already encoding
+	// still holds it, and landing on the next screen it would never be erased.
+	if len(need) == 0 && !gone {
 		return nil
 	}
 	g.gen++
+	if len(g.pending) == 0 {
+		return nil
+	}
 	gen := g.gen
 	// paint after the renderer has flushed this frame (one frame ≈ 16 ms)
 	return tick(25*time.Millisecond, func(time.Time) tea.Msg { return gfxPaintMsg{gen: gen} })

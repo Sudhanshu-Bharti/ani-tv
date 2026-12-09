@@ -240,3 +240,22 @@ func TestPaintCycleLands(t *testing.T) {
 		t.Fatalf("paint never landed: landed=%d pending=%d", landed, len(m.gfx.pending))
 	}
 }
+
+// A paint already encoding for a screen that's gone must not land on the next
+// one: dropping an image moves the cycle on, so that paint is stale.
+func TestDroppedImageInvalidatesPaint(t *testing.T) {
+	d, _ := testDeps(t)
+	m := New(d)
+	g := m.gfx
+	g.mode = "sixel"
+	g.prev = []placement{{url: "poster", x: 0, y: 0, cols: 2, rows: 1}}
+	g.prevFrame = sixelMark + nbsp
+	before := g.gen
+	m.gfxAfterRender("loading…")
+	if g.gen == before {
+		t.Fatal("frame without the poster kept the old paint cycle")
+	}
+	if m.gfxRaw(gfxRawMsg{gen: before, seq: "poster pixels", done: []string{"x"}}) != nil {
+		t.Fatal("stale paint landed on the new screen")
+	}
+}
