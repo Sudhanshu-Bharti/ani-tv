@@ -95,6 +95,21 @@ function Night() {
   );
 }
 
+function Together() {
+  return (
+    <section className="together" aria-labelledby="together">
+      <Heading level={2} className="line" id="together">Bring friends</Heading>
+      <Text as="p" display="block" className="after">
+        Press P on any episode and send the invite. Pause, skip back, gasp at the same twist: everyone&rsquo;s player follows.
+      </Text>
+      <section className="pill"><code>ani-tv join anitv-154587-20-x7k2</code></section>
+      <Text as="p" display="block" className="after">
+        Keep a list on AniList? Link it once and it keeps up. On Discord, friends see what you&rsquo;re watching.
+      </Text>
+    </section>
+  );
+}
+
 function Peerlist() {
   // Peerlist's bot check can refuse the image, so it needs something to fall back to
   const [blocked, setBlocked] = useState(false);
@@ -131,6 +146,7 @@ export default function App() {
         </section>
         <Television />
         <Night />
+        <Together />
       </main>
       <footer className="wrap foot">
         <Peerlist />
