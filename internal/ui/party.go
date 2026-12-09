@@ -7,7 +7,9 @@ import (
 	"strconv"
 	"strings"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"ani-tv/internal/anicli"
 )
@@ -75,3 +77,69 @@ func (m *Model) join(room string) tea.Cmd {
 	m.push(s)
 	return cmd
 }
+
+// joinModal takes an invite pasted inside ani-tv.
+type joinModal struct {
+	m       *Model
+	in      textinput.Model
+	problem string
+	btnY    int // line of the Join / Cancel buttons, for clicks
+}
+
+func (m *Model) openJoin() tea.Cmd {
+	in := textinput.New()
+	in.Placeholder = "ani-tv join anitv-…"
+	st := in.Styles()
+	st.Cursor.Blink = false
+	in.SetStyles(st)
+	focus := in.Focus() // before the copy below, or the dialog's input isn't focused
+	m.modal = &joinModal{m: m, in: in}
+	return focus
+}
+
+func (d *joinModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
+	if k, ok := msg.(tea.KeyPressMsg); ok {
+		switch k.String() {
+		case "esc":
+			return nil, nil
+		case "enter":
+			f := strings.Fields(d.in.Value()) // the whole "ani-tv join <room>" line works too
+			if len(f) == 0 {
+				return d, nil
+			}
+			room := f[len(f)-1]
+			if _, _, ok := parseRoom(room); !ok {
+				d.problem = "That isn't an ani-tv invite. Paste the line your friend sent."
+				return d, nil
+			}
+			return nil, func() tea.Msg { return joinMsg{room} }
+		}
+	}
+	var cmd tea.Cmd
+	d.in, cmd = d.in.Update(msg)
+	return d, cmd
+}
+
+func (d *joinModal) View(w, h int) string {
+	textW := min(70, w-4)
+	d.in.SetWidth(textW - 4)
+	text := lipgloss.NewStyle().Width(textW).Render
+	rows := []string{titleStyle.Render("Join a watch party"), "",
+		text("Paste the invite your friend sent. The episode starts in sync with theirs."), "", d.in.View()}
+	if d.problem != "" {
+		rows = append(rows, "", errStyle.Render(text(d.problem)))
+	}
+	rows = append(rows, "")
+	d.btnY = lipgloss.Height(strings.Join(rows, "\n"))
+	rows = append(rows, okCancel("Join"))
+	return strings.Join(rows, "\n")
+}
+
+func (d *joinModal) Click(x, y int) (overlay, tea.Cmd) {
+	if k, ok := okCancelAt(x, "Join"); ok && y == d.btnY {
+		return d.Update(k)
+	}
+	return d, nil
+}
+
+func (d *joinModal) Hints() string { return "enter join · esc cancel" }

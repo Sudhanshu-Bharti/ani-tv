@@ -129,7 +129,7 @@ var helpKeys = []struct{ group, keys, what string }{
 	{"Watching", "enter", "watch (Continue watching) or see details"},
 	{"", "o", "see a show's details"},
 	{"", "p", "watch the next episode (details page)"},
-	{"", "P", "start a watch party (needs Syncplay)"},
+	{"", "P / J", "start a watch party (details) / join one (Home)"},
 	{"", "g", "go to an episode number (details page)"},
 	{"", "d", "switch Japanese audio + subtitles / English dub"},
 	{"", "r", "wrong show played? re-match it next time"},
@@ -318,6 +318,15 @@ func (s *settingsModal) keys() []string {
 }
 
 func (s *settingsModal) rows() int { return len(s.keys()) }
+
+// Click on a setting selects it and changes it, like → does. Rows are 2 lines apart, under the title.
+func (s *settingsModal) Click(x, y int) (overlay, tea.Cmd) {
+	if i := (y - 2) / 2; y >= 2 && y%2 == 0 && i < s.rows() {
+		s.row = i
+		return s.Update(keyRight)
+	}
+	return s, nil
+}
 
 func (s *settingsModal) Hints() string { return "↑↓ choose · ←→ change · esc close" }
 

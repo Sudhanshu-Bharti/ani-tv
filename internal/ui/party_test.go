@@ -50,3 +50,21 @@ func TestJoinWatchParty(t *testing.T) {
 	d.Join = "nonsense"
 	mustContain(t, start(t, d), "That isn't an ani-tv invite")
 }
+
+func TestJoinFromHome(t *testing.T) {
+	d, fp := testDeps(t)
+	d.CanParty = true
+	d.Lib.Matches[frierenID] = library.Match{Query: "frieren", Index: 1}
+	m := send(start(t, d), key("J"))
+	mustContain(t, m, "Join a watch party")
+	m = send(typeText(m, "hello"), key("enter"))
+	mustContain(t, m, "isn't an ani-tv invite")
+	if len(fp.opts) != 0 {
+		t.Fatal("played a bad invite")
+	}
+	m = send(start(t, d), key("J"))
+	send(typeText(m, "ani-tv join anitv-154587-4-ab12c"), key("enter"))
+	if len(fp.opts) != 1 || fp.opts[0].Room != "anitv-154587-4-ab12c" || fp.opts[0].Ep != 4 {
+		t.Fatalf("did not join: %+v", fp.opts)
+	}
+}

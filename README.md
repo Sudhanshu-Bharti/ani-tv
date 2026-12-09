@@ -116,6 +116,7 @@ If you prefer the keyboard:
 | `w` | Add to or remove from My List |
 | `p` | Play the next episode (details page) |
 | `P` | Start a watch party on the chosen episode (needs Syncplay) |
+| `J` | Join a watch party: paste the invite (Home) |
 | `g` | Go to an episode number (details page) |
 | `D` | Download the selected episode to watch offline (details page) |
 | `d` | Switch between Japanese audio with subtitles and English dub |
@@ -158,7 +159,7 @@ optional; the sign-in token stays on your computer in `anilist.json`, next to yo
 
 **Discord status.** Turn on "Discord status" in Settings and your Discord profile shows "Watching" with the show, episode and cover while mpv is open. It talks to the Discord app on your computer, and the status clears when mpv closes.
 
-**Watch parties.** Pick an episode and press `P` (the installer sets up [Syncplay](https://syncplay.pl), which does the syncing). ani-tv copies an invite like `ani-tv join anitv-154587-20-x7k2`; friends run it and their ani-tv plays the same episode, kept in sync with yours: pause, seek and chat (press enter in mpv) are shared. Friends without ani-tv can join that room in Syncplay on `syncplay.pl:8999`. Everyone streams their own copy, so a few seconds of drift at the start is normal while Syncplay lines you up.
+**Watch parties.** Pick an episode and press `P` (the installer sets up [Syncplay](https://syncplay.pl), which does the syncing). ani-tv copies an invite like `ani-tv join anitv-154587-20-x7k2`; friends run it, or press `J` on Home and paste it, and their ani-tv plays the same episode, kept in sync with yours: pause, seek and chat (press enter in mpv) are shared. Friends without ani-tv can join that room in Syncplay on `syncplay.pl:8999`. Everyone streams their own copy, so a few seconds of drift at the start is normal while Syncplay lines you up.
 
 **When a show won't play.** ani-cli's video source changes often. The error message
 offers `u` to update ani-cli and try again, without leaving the app.

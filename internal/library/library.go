@@ -77,6 +77,7 @@ type Library struct {
 	History    []HistoryEntry
 	Matches    map[int]Match
 	Settings   Settings
+	Unsynced   []int `json:",omitempty"` // shows whose progress AniList hasn't got yet
 	path       string
 }
 

@@ -254,7 +254,7 @@ func (s *show) View(w, h int) string {
 	btns := []struct {
 		label string
 		key   string
-	}{{play + "  p", "p"}, {list, "w"}, {other, "d"}, {"Wrong show?  r", "r"}}
+	}{{play + "  p", "p"}, {"Watch party  P", "P"}, {list, "w"}, {other, "d"}, {"Wrong show?  r", "r"}}
 	var rendered []string
 	for i, b := range btns {
 		rendered = append(rendered, button(b.label, i == 0, ac))

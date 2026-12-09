@@ -239,6 +239,9 @@ func (h *home) fetchHero() tea.Cmd {
 }
 
 func (h *home) key(ks string) tea.Cmd {
+	if ks == "J" || ks == "shift+j" {
+		return h.m.openJoin()
+	}
 	r, c, ok := h.focused()
 	if !ok {
 		return nil
@@ -347,14 +350,15 @@ func (h *home) hero(c card, cw bool, w, ox, oy int) string {
 	if lib.InWatchLater(c.ID) {
 		list = "✓ In My List"
 	}
-	playBtn, listBtn := button(play, true, ac), button(list, false, ac)
+	playBtn, listBtn, joinBtn := button(play, true, ac), button(list, false, ac), button("Join party", false, ac)
 	if y := lipgloss.Height(strings.Join(b, "\n")) + 1; y < heroH {
 		x := ox + 24 + 3
 		p := h.playFor(c)
 		h.m.zone(x, oy+y, lipgloss.Width(playBtn), 1, func() tea.Cmd { return func() tea.Msg { return p } })
 		h.m.zone(x+lipgloss.Width(playBtn)+2, oy+y, lipgloss.Width(listBtn), 1, func() tea.Cmd { return h.key("w") })
+		h.m.zone(x+lipgloss.Width(playBtn+listBtn)+4, oy+y, lipgloss.Width(joinBtn), 1, h.m.openJoin)
 	}
-	b = append(b, "", playBtn+"  "+listBtn)
+	b = append(b, "", playBtn+"  "+listBtn+"  "+joinBtn)
 	right := lipgloss.NewStyle().Height(heroH).MaxHeight(heroH).Render(strings.Join(b, "\n"))
 	return lipgloss.JoinHorizontal(lipgloss.Top, cover, "   ", right)
 }
@@ -411,5 +415,5 @@ func (h *home) View(w, height int) string {
 }
 
 func (h *home) Hints() string {
-	return "←→↑↓ move · enter select · o details · w My List · / search · s settings · ? help · q quit"
+	return "←→↑↓ move · enter select · o details · w My List · J join party · / search · s settings · ? help · q quit"
 }

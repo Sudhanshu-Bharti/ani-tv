@@ -40,6 +40,27 @@ func (m *Model) loadImg(url string) tea.Cmd {
 	}
 }
 
+// clicker is a dialog that takes clicks; x, y are relative to its content.
+type clicker interface {
+	Click(x, y int) (overlay, tea.Cmd)
+}
+
+// okCancel is a dialog's clickable button row; okCancelAt maps a click on it to a key.
+func okCancel(ok string) string {
+	return button(ok, true, accent) + "  " + button("Cancel", false, accent)
+}
+
+func okCancelAt(x int, ok string) (tea.KeyPressMsg, bool) {
+	okW := lipgloss.Width(button(ok, true, accent))
+	switch {
+	case x >= 0 && x < okW:
+		return keyEnter, true
+	case x >= okW+2 && x < okW+2+lipgloss.Width(button("Cancel", false, accent)):
+		return keyEsc, true
+	}
+	return tea.KeyPressMsg{}, false
+}
+
 var modalStyle = lipgloss.NewStyle().
 	Border(lipgloss.RoundedBorder()).BorderForeground(accent).
 	Padding(1, 2)

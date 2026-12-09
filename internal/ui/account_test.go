@@ -136,3 +136,30 @@ func TestDiscordStatus(t *testing.T) {
 		t.Fatalf("shown %+v, stopped %d", shown, stopped)
 	}
 }
+
+func TestFailedSyncIsRetried(t *testing.T) {
+	d, fp := testDeps(t)
+	saves := linkable(t, &d)
+	(anilist.Account{Token: "expired", Name: "frieren_fan"}).Save(d.AccountPath)
+	fp.results = frierenResults
+	m := send(start(t, d), frierenPlay)
+	if len(d.Lib.Unsynced) != 1 || d.Lib.Unsynced[0] != frierenID {
+		t.Fatalf("failed show not kept: %v", d.Lib.Unsynced)
+	}
+
+	// linking again sends it
+	m = send(m, key("esc")) // not now to "Up next"
+	m = send(send(m, key("s")), key("up"))
+	m = send(m, key("right"))
+	m = send(typeText(m, "good"), key("enter"))
+	if len(*saves) != 1 || len(d.Lib.Unsynced) != 0 {
+		t.Fatalf("not resent after linking: saves %v, unsynced %v", *saves, d.Lib.Unsynced)
+	}
+
+	// and so does starting ani-tv
+	d.Lib.Unsynced = []int{frierenID}
+	start(t, d)
+	if len(*saves) != 2 || len(d.Lib.Unsynced) != 0 {
+		t.Fatalf("not resent at start-up: saves %v, unsynced %v", *saves, d.Lib.Unsynced)
+	}
+}

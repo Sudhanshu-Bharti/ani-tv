@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,7 +26,10 @@ func (m *Model) setAccount(a anilist.Account) {
 	}
 }
 
-type syncDoneMsg struct{ err error }
+type syncDoneMsg struct {
+	id  int
+	err error
+}
 
 // syncAniList sends a show's furthest watched episode to the linked AniList account.
 func (m *Model) syncAniList(id int) tea.Cmd {
@@ -39,20 +43,46 @@ func (m *Model) syncAniList(id int) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		return syncDoneMsg{al.SyncProgress(ctx, token, id, ep, done)}
+		return syncDoneMsg{id, al.SyncProgress(ctx, token, id, ep, done)}
 	}
 }
 
+// onSynced keeps failed shows in Lib.Unsynced; they're sent again at start-up,
+// after the next sync that works, and after linking again.
 func (m *Model) onSynced(msg syncDoneMsg) tea.Cmd {
-	switch {
-	case errors.Is(msg.err, anilist.ErrSignedOut):
-		m.setAccount(anilist.Account{})
-		return m.notify("AniList sign-in expired · link again in Settings")
-	case msg.err != nil:
-		// shortcut: a failed sync isn't queued; the next episode of the show sends the furthest one anyway
-		return m.notify("AniList didn't update · are you offline?")
+	lib := m.d.Lib
+	if msg.err != nil {
+		if !slices.Contains(lib.Unsynced, msg.id) {
+			lib.Unsynced = append(lib.Unsynced, msg.id)
+			m.save()
+		}
+		if errors.Is(msg.err, anilist.ErrSignedOut) {
+			m.setAccount(anilist.Account{})
+			return m.notify("AniList sign-in expired · link again in Settings")
+		}
+		return m.notify("AniList didn't update · ani-tv will try again")
 	}
-	return nil
+	if i := slices.Index(lib.Unsynced, msg.id); i >= 0 {
+		lib.Unsynced = slices.Delete(lib.Unsynced, i, i+1)
+		m.save()
+	}
+	return m.retrySync()
+}
+
+// retrySync sends every show AniList is missing, then forgets them; each
+// one that fails again is put back by onSynced.
+func (m *Model) retrySync() tea.Cmd {
+	lib := m.d.Lib
+	if m.account.Token == "" || lib == nil || len(lib.Unsynced) == 0 {
+		return nil
+	}
+	var cmds []tea.Cmd
+	for _, id := range lib.Unsynced {
+		cmds = append(cmds, m.syncAniList(id))
+	}
+	lib.Unsynced = nil
+	m.save()
+	return tea.Batch(cmds...)
 }
 
 // openURL opens u in the default browser; if that fails, the dialog still shows the address.
@@ -84,6 +114,7 @@ type linkModal struct {
 	in      textinput.Model
 	busy    bool
 	problem string
+	btnY    int // line of the Link / Cancel buttons, for clicks
 }
 
 func newLinkModal(m *Model) (*linkModal, tea.Cmd) {
@@ -93,7 +124,8 @@ func newLinkModal(m *Model) (*linkModal, tea.Cmd) {
 	st := in.Styles()
 	st.Cursor.Blink = false
 	in.SetStyles(st)
-	return &linkModal{m: m, in: in}, tea.Batch(in.Focus(), openURL(anilist.AuthURL()))
+	focus := in.Focus() // before the copy below, or the dialog's input isn't focused
+	return &linkModal{m: m, in: in}, tea.Batch(focus, openURL(anilist.AuthURL()))
 }
 
 func (d *linkModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
@@ -108,7 +140,7 @@ func (d *linkModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
 			return d, nil
 		}
 		d.m.setAccount(anilist.Account{Token: msg.token, Name: msg.name})
-		return nil, d.m.notify("Linked to AniList as " + msg.name)
+		return nil, tea.Batch(d.m.notify("Linked to AniList as "+msg.name), d.m.retrySync())
 	case tea.KeyPressMsg:
 		if d.busy {
 			return d, nil
@@ -152,8 +184,17 @@ func (d *linkModal) View(w, h int) string {
 	case d.problem != "":
 		rows = append(rows, "", errStyle.Render(text(d.problem)))
 	}
-	rows = append(rows, "", dimStyle.Render(text("ani-tv then updates your progress on AniList after each episode. The token stays on this computer.")))
+	rows = append(rows, "", dimStyle.Render(text("ani-tv then updates your progress on AniList after each episode. The token stays on this computer.")), "")
+	d.btnY = lipgloss.Height(strings.Join(rows, "\n"))
+	rows = append(rows, okCancel("Link"))
 	return strings.Join(rows, "\n")
+}
+
+func (d *linkModal) Click(x, y int) (overlay, tea.Cmd) {
+	if k, ok := okCancelAt(x, "Link"); ok && y == d.btnY {
+		return d.Update(k)
+	}
+	return d, nil
 }
 
 func (d *linkModal) Hints() string { return "enter link · esc cancel" }

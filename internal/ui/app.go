@@ -146,7 +146,7 @@ func (m *Model) Init() tea.Cmd {
 	if room := m.d.Join; room != "" {
 		join = func() tea.Msg { return joinMsg{room} }
 	}
-	return tea.Batch(loadTrending(m.d.AL), loadPopular(m.d.AL), m.gfx.cellSizeQuery(), m.checkUpdate(), join)
+	return tea.Batch(loadTrending(m.d.AL), loadPopular(m.d.AL), m.gfx.cellSizeQuery(), m.checkUpdate(), join, m.retrySync())
 }
 
 func (m *Model) save() {
@@ -257,6 +257,11 @@ func (m *Model) click(mo tea.Mouse) tea.Cmd {
 		b := m.modalBox
 		if mo.X < b[0] || mo.X >= b[0]+b[2] || mo.Y < b[1] || mo.Y >= b[1]+b[3] {
 			return m.press(keyEsc) // click outside a dialog closes it (unless it's locked)
+		}
+		if c, ok := m.modal.(clicker); ok {
+			var cmd tea.Cmd
+			m.modal, cmd = c.Click(mo.X-b[0]-3, mo.Y-b[1]-2) // inside the border and padding
+			return cmd
 		}
 		return nil
 	}
@@ -463,6 +468,8 @@ func (m *Model) render() string {
 		right = selStyle.Render("⬆ "+m.newVersion+" out") + " " + keycaps("U", 6) + "  " + right
 	}
 	gap := max(1, w-lipgloss.Width(left)-lipgloss.Width(names)-lipgloss.Width(right))
+	helpW := lipgloss.Width(keycaps("? help", 20))
+	m.zone(w-1-helpW, 0, helpW, 1, func() tea.Cmd { return m.press(tea.KeyPressMsg{Code: '?', Text: "?"}) })
 	header := left + names + strings.Repeat(" ", gap) + right
 	underline := rule(w)
 
