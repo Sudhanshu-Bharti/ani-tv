@@ -237,6 +237,8 @@ func (s *settingsModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
 				return s, s.m.notify("Unlinked AniList")
 			}
 			return newLinkModal(s.m)
+		case "import":
+			return s, tea.Batch(s.m.notify("Importing your AniList list…"), s.m.importAniList())
 		}
 		s.m.save()
 	}
@@ -297,6 +299,9 @@ func (s *settingsModal) View(w, h int) string {
 			state, act = "Linked as "+a.Name, "→ unlink"
 		}
 		rows = append(rows, "", label("anilist", fmt.Sprintf("%-15s", "AniList"))+" "+state+"  "+dimStyle.Render(act))
+		if s.m.account.Token != "" {
+			rows = append(rows, "", label("import", fmt.Sprintf("%-15s", "Import list"))+" "+dimStyle.Render("→ add your AniList shows to My List"))
+		}
 	}
 	rows = append(rows, "", dimStyle.Render("Change audio for one show: press d on its page."))
 	return strings.Join(rows, "\n")
@@ -313,6 +318,9 @@ func (s *settingsModal) keys() []string {
 	}
 	if s.m.canLink() {
 		k = append(k, "anilist")
+		if s.m.account.Token != "" {
+			k = append(k, "import")
+		}
 	}
 	return k
 }

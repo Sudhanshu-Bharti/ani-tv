@@ -315,6 +315,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case uv.CellSizeEvent:
 		m.gfx.setCellSize(msg.Width, msg.Height)
 		return nil
+	case importedMsg:
+		return m.onImported(msg)
 	case syncDoneMsg:
 		return m.onSynced(msg)
 	case latestMsg:
