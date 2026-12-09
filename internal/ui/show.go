@@ -208,7 +208,7 @@ func (s *show) View(w, h int) string {
 		top = append(top, s.m.art(md.BannerImage, w, 6, true), "")
 	}
 	// cover shrinks on short terminals, keeping ~2:3
-	coverH := max(8, min(20, h-len(top)-10))
+	coverH := max(8, min(20, h-len(top)-10, h/2))
 	coverW := coverH * 28 / 20
 	cover := s.m.art(md.CoverImage.Large, coverW, coverH, true)
 
@@ -254,29 +254,39 @@ func (s *show) View(w, h int) string {
 	btns := []struct {
 		label string
 		key   string
-	}{{play + "  p", "p"}, {"Watch party  P", "P"}, {list, "w"}, {other, "d"}, {"Wrong show?  r", "r"}}
-	var rendered []string
-	for i, b := range btns {
-		rendered = append(rendered, button(b.label, i == 0, ac))
-	}
-	buttons := strings.Join(rendered, " ")
+	}{{play + "  p", "p"}, {"Watch party  P", "P"}, {fmt.Sprintf("⤓ Download ep %d  D", s.cur+1), "D"},
+		{list, "w"}, {other, "d"}, {"Wrong show?  r", "r"}}
 
-	descH := max(2, coverH-len(info)-2)
-	s.desc.SetWidth(textW)
-	s.desc.SetHeight(descH)
-	s.desc.SetContent(lipgloss.NewStyle().Width(textW).Render(md.Description))
-	info = append(info, s.desc.View(), "")
-	by := lipgloss.Height(strings.Join(info, "\n")) // buttons line, below the banner if any
+	// the actions sit right under the title, wrapping when the row is too wide
+	by := lipgloss.Height(strings.Join(info, "\n"))
 	if len(top) > 0 {
 		by += lipgloss.Height(strings.Join(top, "\n"))
 	}
-	bx := 1 + coverW + 3
+	var rows []string
+	row, x0 := "", 1+coverW+3
+	bx := x0
 	for i, b := range btns {
+		r := button(b.label, i == 0, ac)
+		bw := lipgloss.Width(r)
+		if row != "" && bx-x0+bw > textW {
+			rows, row, bx, by = append(rows, row), "", x0, by+1
+		}
+		if row != "" {
+			row += " "
+		}
+		row += r
 		k := tea.KeyPressMsg{Code: rune(b.key[0]), Text: b.key}
-		s.m.zone(bx, by, lipgloss.Width(rendered[i]), 1, func() tea.Cmd { return s.m.press(k) })
-		bx += lipgloss.Width(rendered[i]) + 1
+		s.m.zone(bx, by, bw, 1, func() tea.Cmd { return s.m.press(k) })
+		bx += bw + 1
 	}
-	info = append(info, buttons)
+	rows = append(rows, row)
+	info = append(info, strings.Join(rows, "\n"), "")
+
+	descH := max(2, coverH-lipgloss.Height(strings.Join(info, "\n")))
+	s.desc.SetWidth(textW)
+	s.desc.SetHeight(descH)
+	s.desc.SetContent(lipgloss.NewStyle().Width(textW).Render(md.Description))
+	info = append(info, s.desc.View())
 	right := strings.Join(info, "\n")
 	top = append(top, lipgloss.JoinHorizontal(lipgloss.Top, cover, "   ", right))
 
@@ -360,5 +370,5 @@ func (s *show) Hints() string {
 	if s.going {
 		return "type a number · enter go · esc cancel"
 	}
-	return "esc back · ↑↓ episode · enter play · p next · P watch party · g go to ep · w My List · D download · d audio · r wrong show · J/K summary"
+	return "esc back · ↑↓ episode · enter play it · g go to ep · J/K scroll summary · ? all keys"
 }

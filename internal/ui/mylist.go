@@ -138,7 +138,7 @@ func (v *myList) View(w, h int) string {
 		})
 		x += cw + 1
 	}
-	head := names + "\n" + under + dimStyle.Render("   [ ] switch")
+	head := names + "\n" + under
 	if v.filtering || v.filter.Value() != "" {
 		v.filter.SetWidth(min(40, w-8))
 		head += "\n" + v.filter.View()
@@ -156,7 +156,7 @@ func (v *myList) View(w, h int) string {
 	case len(cards) == 0 && v.filter.Value() != "":
 		body = dimStyle.Render("No shows match “" + v.filter.Value() + "”. esc clears the filter.")
 	case len(cards) == 0:
-		body = dimStyle.Render("Nothing here yet.")
+		body = dimStyle.Render("Nothing here yet. " + emptyTips[v.tab])
 	case v.tab == historyTab:
 		body = v.history(cards, w-2, h-top, top, open)
 	default:
@@ -192,7 +192,15 @@ func (v *myList) Hints() string {
 	if v.filtering {
 		return "type to filter · enter done · esc clear"
 	}
-	return "[ ] tabs · ←→↑↓ move · enter details · f filter · tab switch page · q quit"
+	return "[ ] switch tab · ←→↑↓ move · enter details · f filter · tab switch page · q quit"
+}
+
+// emptyTips say how a show gets onto each tab, in listTabs order.
+var emptyTips = []string{
+	"Play any episode and the show appears here. Press / to find one.",
+	"Press w on a show to save it for later.",
+	"Shows you finish appear here.",
+	"Every episode you play is listed here.",
 }
 
 func ago(t, now time.Time) string {
