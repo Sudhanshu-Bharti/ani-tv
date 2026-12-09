@@ -30,6 +30,8 @@ type player interface {
 	Update(ctx context.Context) (string, error)
 	DownloadCmd(o anicli.PlayOpts, dir string) *exec.Cmd
 	PlayFileCmd(path string, start float64, title string) *exec.Cmd
+	// Episodes lists episode titles from the streaming site, for shows AniList has none for.
+	Episodes(ctx context.Context, query string, anilistID int) ([]anicli.Episode, error)
 }
 
 type Deps struct {

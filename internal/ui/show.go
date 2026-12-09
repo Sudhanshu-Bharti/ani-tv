@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"ani-tv/internal/anicli"
 	"ani-tv/internal/anilist"
 )
 
@@ -19,6 +20,32 @@ type showMsg struct {
 	id    int
 	media anilist.Media
 	err   error
+}
+
+type episodesMsg struct {
+	id  int
+	eps []anicli.Episode
+}
+
+// fetchEpisodes asks the streaming site for episode titles AniList lacks.
+func (s *show) fetchEpisodes() tea.Cmd {
+	if len(s.media.StreamingEpisodes) > 0 {
+		return nil
+	}
+	ani, id, titles := s.m.d.Ani, s.id, []string{s.media.Title.English, s.media.Title.Romaji}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		for _, q := range titles {
+			if q == "" {
+				continue
+			}
+			if eps, err := ani.Episodes(ctx, q, id); err == nil && len(eps) > 0 {
+				return episodesMsg{id, eps}
+			}
+		}
+		return nil
+	}
 }
 
 type show struct {
@@ -108,10 +135,21 @@ func (s *show) Update(msg tea.Msg) (screen, tea.Cmd) {
 			if s.loaded && s.m.d.Lib.Shows[s.id] != nil {
 				s.m.d.Lib.SetArt(s.id, s.media.CoverImage.Large, s.media.CoverImage.Color)
 			}
-			if s.loaded && s.party != nil {
+			if !s.loaded {
+				return s, nil
+			}
+			if s.party != nil {
 				p := s.party
 				s.party, s.cur = nil, p.Ep-1
-				return s, s.partyPlay(p.Ep, p.Room)
+				return s, tea.Batch(s.partyPlay(p.Ep, p.Room), s.fetchEpisodes())
+			}
+			return s, s.fetchEpisodes()
+		}
+	case episodesMsg:
+		if msg.id == s.id && len(s.media.StreamingEpisodes) == 0 {
+			for _, e := range msg.eps { // in AniList's form, so EpisodeTitle and EpisodeThumb read them
+				s.media.StreamingEpisodes = append(s.media.StreamingEpisodes,
+					anilist.StreamingEpisode{Title: fmt.Sprintf("Episode %d - %s", e.Number, e.Title), Thumbnail: e.Image})
 			}
 		}
 	case tea.KeyPressMsg:

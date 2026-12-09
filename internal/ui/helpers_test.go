@@ -39,6 +39,11 @@ type fakePlayer struct {
 	downloads    []string // download dirs requested
 	downloadFail bool
 	filePlays    []string // local files played
+	episodes     []anicli.Episode
+}
+
+func (f *fakePlayer) Episodes(ctx context.Context, q string, id int) ([]anicli.Episode, error) {
+	return f.episodes, nil
 }
 
 func (f *fakePlayer) Position() (float64, float64, bool) { return f.pos, f.dur, f.posOK }

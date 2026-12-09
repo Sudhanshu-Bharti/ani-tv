@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"ani-tv/internal/anicli"
 	"ani-tv/internal/library"
 )
 
@@ -57,6 +58,23 @@ func TestEpisodesWithoutTitles(t *testing.T) {
 	mustContain(t, m, "Episode 3")
 	if strings.Contains(view(m), "Episode 4") {
 		t.Fatal("listed an episode past the next one")
+	}
+}
+
+func TestEpisodeTitlesFromStreamingSite(t *testing.T) {
+	d, fp := testDeps(t)
+	d.AL = fakeAniListShow(t, `{"data":{"Media":{"id":154587,"title":{"romaji":"Untitled"},"episodes":3}}}`)
+	fp.episodes = []anicli.Episode{{Number: 1, Title: "Kicked Out"}, {Number: 2, Title: "A New Party"}}
+	m := openShow(t, d)
+	mustContain(t, m, "Kicked Out", "A New Party", "Episode 3")
+
+	// AniList's own titles win; the site isn't asked to replace them
+	d, fp = testDeps(t)
+	fp.episodes = []anicli.Episode{{Number: 1, Title: "Site Title"}}
+	m = openShow(t, d)
+	mustContain(t, m, "The Journey's End")
+	if strings.Contains(view(m), "Site Title") {
+		t.Fatal("replaced AniList's titles")
 	}
 }
 

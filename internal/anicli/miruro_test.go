@@ -126,3 +126,13 @@ func TestMiruroDoesNotWaitForDeadServers(t *testing.T) {
 		t.Fatalf("waited %v for a dead server", d)
 	}
 }
+
+func TestParseEpisodes(t *testing.T) {
+	page := `(function(a,b){a.id="1";a.number=1;a.title="It\u2019s Obvious! I \"Run\"";a.image="https://i/1.jpg";a.airDate="x";b.id="2";b.number=2;b.title="Two";` +
+		`x={episodes:[{id:"3",number:3,title:"Phantoms of the Dead",image:"https://i/3.jpg",airDate:"2023"},{id:"1",number:1,title:"dupe"}],next_airing:{episode_number:11}}`
+	got := parseEpisodes(page)
+	want := []Episode{{1, `It’s Obvious! I "Run"`, "https://i/1.jpg"}, {2, "Two", ""}, {3, "Phantoms of the Dead", "https://i/3.jpg"}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got  %+v\nwant %+v", got, want)
+	}
+}

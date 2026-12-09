@@ -41,10 +41,13 @@ type Media struct {
 		Episode  int   `json:"episode"`
 		AiringAt int64 `json:"airingAt"`
 	} `json:"nextAiringEpisode"`
-	StreamingEpisodes []struct {
-		Title     string `json:"title"`
-		Thumbnail string `json:"thumbnail"`
-	} `json:"streamingEpisodes"` // only filled by Get
+	StreamingEpisodes []StreamingEpisode `json:"streamingEpisodes"` // only filled by Get
+}
+
+// StreamingEpisode is titled "Episode n - Title".
+type StreamingEpisode struct {
+	Title     string `json:"title"`
+	Thumbnail string `json:"thumbnail"`
 }
 
 // EpisodeTitle returns the title of episode n from "Episode n - Title", or "".

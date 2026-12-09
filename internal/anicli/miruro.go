@@ -400,3 +400,49 @@ func resolve(ctx context.Context, o PlayOpts) (link, show, error) {
 	}
 	return pick(ls, o.Quality), shows[i], nil
 }
+
+// Episode is one episode as the streaming site lists it.
+type Episode struct {
+	Number       int
+	Title, Image string
+}
+
+// the site writes episodes as {number:5,title:"…",image:"…"} or a.number=5;a.title="…";a.image="…"
+var episodeRe = regexp.MustCompile(`[,{;.]number[:=](\d+)[,;](?:\w+\.)?title[:=]"((?:[^"\\]|\\.)*)"(?:[,;](?:\w+\.)?image[:=]"([^"]*)")?`)
+
+func parseEpisodes(page string) []Episode {
+	var out []Episode
+	seen := map[int]bool{}
+	for _, m := range episodeRe.FindAllStringSubmatch(page, -1) {
+		n, _ := strconv.Atoi(m[1])
+		if seen[n] || m[2] == "" {
+			continue
+		}
+		seen[n] = true
+		t, err := strconv.Unquote(`"` + m[2] + `"`)
+		if err != nil {
+			t = m[2]
+		}
+		// TMDB's originals are megabytes; the preview is 32 cells wide
+		img := strings.Replace(m[3], "image.tmdb.org/t/p/original/", "image.tmdb.org/t/p/w300/", 1)
+		out = append(out, Episode{Number: n, Title: t, Image: img})
+	}
+	return out
+}
+
+// Episodes lists the episode titles of the show with this AniList id, found by searching query.
+func (d *Driver) Episodes(ctx context.Context, query string, anilistID int) ([]Episode, error) {
+	shows, err := search(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(shows, func(s show) bool { return s.anilist == anilistID })
+	if i < 0 {
+		return nil, errors.New("miruro: show not found")
+	}
+	page, err := get(ctx, fmt.Sprintf("%s/watch/%s/x?ep=1", miruroBase, shows[i].id), nil)
+	if err != nil {
+		return nil, err
+	}
+	return parseEpisodes(page), nil
+}
