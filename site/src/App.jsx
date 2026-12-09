@@ -4,10 +4,10 @@ import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Link } from '@astryxdesign/core/Link';
 import { Text } from '@astryxdesign/core/Text';
-import { Laptop } from '@lucasmarkes/hairline/react';
 import { aniTvTheme } from './ani-tv.js';
+import { Hub } from '@lucasmarkes/hairline/react';
 import Television from './Television.jsx';
-import { EPISODE, LAST, NIGHT, clock, episode, moment } from './night.js';
+import { EPISODE, LAST, NIGHT, clock, episode, moment, screens } from './night.js';
 
 const repo = 'https://github.com/Sudhanshu-Bharti/ani-tv';
 const raw = 'https://raw.githubusercontent.com/Sudhanshu-Bharti/ani-tv/main/install';
@@ -42,7 +42,7 @@ function Night() {
   const track = useRef(null);
   const [minutes, setMinutes] = useState(0);
   const ep = episode(minutes), over = ep === LAST;
-  const { sky, line } = moment(ep);
+  const { sky, line, note, screen } = moment(ep);
   useEffect(() => { document.documentElement.dataset.sky = sky; }, [sky]);
 
   // Scrolling is the clock: the section sticks while its tall track goes by.
@@ -78,18 +78,20 @@ function Night() {
     <section className="track" ref={track}>
       <section className="night">
         <p className="clock">{clock(minutes)}</p>
-        <section aria-live="polite"><Heading level={2} className="line" key={line}>{line}</Heading></section>
+        <section aria-live="polite">
+          <Heading level={2} className="line" key={line}>{line}</Heading>
+          <Text as="p" display="block" className="after">{note}</Text>
+        </section>
         <section className="scene">
           <span className="disc" aria-hidden="true" />
-          <Laptop label="A laptop, open in the dark" intensity={0.7} />
+          <figure className="shot" data-slot={`night-${screen}`} data-kind="product" data-alt="a frame of ani-tv at 120 by 38 cells">
+            <img src={`./screens/${screen}.webp`} alt={screens[screen]} width="2304" height="1520" decoding="async" />
+          </figure>
         </section>
         <section className="controls">
           <Button variant="primary" size="lg" label={over ? 'Start the night again' : 'One more episode'} onClick={() => goTo(over ? 0 : ep + 1, calm())} />
           <input type="range" min="0" max={LAST} value={ep} aria-label="Episodes watched" aria-valuetext={`Episode ${ep + 1}, ${clock(minutes)}`} onChange={(e) => goTo(+e.target.value, 'instant')} />
         </section>
-        <Text as="p" display="block" className="after">
-          The next episode lines itself up. Fall asleep, close the player, and tomorrow it starts where you stopped.
-        </Text>
       </section>
     </section>
   );
@@ -98,14 +100,29 @@ function Night() {
 function Together() {
   return (
     <section className="together" aria-labelledby="together">
-      <Heading level={2} className="line" id="together">Bring friends</Heading>
-      <Text as="p" display="block" className="after">
-        Press P on any episode and send the invite. Pause, skip back, gasp at the same twist: everyone&rsquo;s player follows.
-      </Text>
-      <section className="pill"><code>ani-tv join anitv-154587-20-x7k2</code></section>
-      <Text as="p" display="block" className="after">
-        Keep a list on AniList? Link it once and it keeps up. On Discord, friends see what you&rsquo;re watching.
-      </Text>
+      <section className="wrap sync">
+        <section className="say">
+          <Heading level={2} className="head" id="together">Same twist, different couches</Heading>
+          <Text as="p" display="block" className="copy">
+            Press P on any episode and send the invite. Pause, skip back, gasp at the same twist: everyone&rsquo;s player follows.
+          </Text>
+          <Text as="p" display="block" className="copy quiet">On Discord, friends see what you&rsquo;re watching.</Text>
+          <Hub className="figure" theme="dark" play intensity={0.7} label="Friends linked to one watch party, each tile rising as the pointer reaches it" />
+        </section>
+        <figure className="invite" data-slot="party" data-kind="product" data-alt="ani-tv's watch party dialog with an invite">
+          <img src="./screens/party.webp" alt="ani-tv starting a watch party for Frieren episode 20, with the invite ani-tv join anitv-154587-20-x7k2 ready to send" width="1448" height="538" loading="lazy" decoding="async" />
+        </figure>
+      </section>
+    </section>
+  );
+}
+
+function Close() {
+  return (
+    <section className="wrap close" aria-labelledby="close">
+      <Heading level={2} className="head" id="close">Tonight starts with one paste</Heading>
+      <Text as="p" display="block" className="copy">For Windows, macOS and Linux. It installs ani-cli and mpv where it can.</Text>
+      <Install />
     </section>
   );
 }
@@ -136,17 +153,21 @@ export default function App() {
     <Theme theme={aniTvTheme} mode="light">
       <header className="wrap top">
         <a className="wordmark" href="./">ani-tv</a>
-        <Link href={repo} color="primary" hasUnderline>GitHub</Link>
+        <nav aria-label="Site">
+          <Link href="#close" color="primary" hasUnderline>Install</Link>
+          <Link href={repo} color="primary" hasUnderline>GitHub</Link>
+        </nav>
       </header>
-      <main className="wrap">
-        <section className="hero">
+      <main>
+        <section className="wrap hero">
           <Heading level={1} className="display">Anime night, in your terminal</Heading>
           <Text as="p" display="block" className="lede">No account, no ads, no bedtime</Text>
           <Install />
         </section>
-        <Television />
-        <Night />
+        <section className="wrap"><Television /></section>
+        <section className="wrap"><Night /></section>
         <Together />
+        <Close />
       </main>
       <footer className="wrap foot">
         <Peerlist />

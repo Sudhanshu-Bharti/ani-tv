@@ -1,8 +1,13 @@
-/* Hallmark · v2.0.0 · theme: custom · idea: "one anime night: the page is the sky, and every episode you watch moves it" · vibe: "sakura dusk, soft, sleepless, a bit funny" · paper: the sky, sakura at dusk · accent: ink · faces: Zen Maru Gothic, JetBrains Mono for the command · posture: drenched · hero: head and command centred over an isometric hairline set · nav: wordmark and one link · footer: one paragraph and links */
-/* Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V4 · weakest: E, the sky has six grounds to keep legible; each is flat with its own ink */
+/* Hallmark · v2.0.0 · theme: custom (kept) · redesign: full · idea: "one anime night: the page is the sky, and every episode you watch moves it; what ani-tv does is what happens over that night" · vibe: "sakura dusk, soft, sleepless, a bit funny" · paper: the sky, sakura at dusk · accent: ink · faces: Zen Maru Gothic, JetBrains Mono for the command · posture: drenched, one night band in --set · axes: light/rounded-sans/neutral · job: try, the install command in the hero and again at the close · hero: head and command centred over an isometric hairline set (kept) · signature: the night clock that turns the sky and the screens with it · sections: hero, set, night (each hour shows a real screen and what ani-tv does then), night band with the real invite, close with install · nav: wordmark and one link · footer: one paragraph and links (kept) · imagery: screenshots 5 (frames rendered from the app's own screens), video 1 (kept), hairline figure 1 (a hub for the party), stars in the small hours · system: kept in this file, no scaffold */
+/* Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V4 · weakest: E, the night frame swaps per hour inside a fixed ratio box sized by the screen height, so clock, line, frame and controls share one screen · cut: the screens switcher and the 2 am list, folded into the night · finish-review: subagent · fix · 7 findings, settled below */
 /* Hallmark · waive 47b · one frame, real ani-tv frames on video inside · the terminal is the product, and this one set plays it */
-/* Hallmark · dismissed 77 · the owner asked for a one pager, so the page stays at three sections */
 /* Hallmark · waive 80 · hairline library figure · the owner asked for isometric hairline figures by name */
+/* Hallmark · waive 77 · a band of one line and an action, once a page · the close is the install command again, the one thing this page asks a visitor to do */
+/* Hallmark · dismissed 54 · Astryx Heading renders a real h2 from level={2} (levelToTag), so each labelled section has its heading element */
+/* Hallmark · dismissed 28a · the only lazy image is the invite in the night band far below the fold; the LCP is the TV poster, preloaded with fetchpriority high in index.html */
+/* Hallmark · reworded "Bring friends" to "Same twist, different couches" · the finish review named the old head generic; the new one keeps the night's voice */
+/* Hallmark · dropped 154587-20 · the sample invite left its code pill for the real invite dialog capture, which shows it and carries it in its alt text */
+/* Hallmark · reworded "The next episode lines itself up. Fall asleep, close the player, and tomorrow it starts where you stopped." to "Fall asleep. Tomorrow it starts where you stopped." · the night now says one feature an hour, and this is the dawn one */
 @property --sky { syntax: '<color>'; inherits: true; initial-value: #F8D3DA; }
 @property --ink { syntax: '<color>'; inherits: true; initial-value: #221A3D; }
 @property --disc { syntax: '<color>'; inherits: true; initial-value: #F2557F; }
@@ -48,6 +53,7 @@ button { font: inherit; cursor: pointer; }
 :is(a, button, input):focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
 .wrap { box-sizing: border-box; max-width: 1200px; margin-inline: auto; padding-inline: var(--gutter); }
 
+.top nav { display: flex; gap: 28px; }
 .top { display: flex; justify-content: space-between; align-items: center; padding-block: 20px; }
 .wordmark { font-weight: 700; font-size: 20px; text-decoration: none; }
 
@@ -76,22 +82,64 @@ button { font: inherit; cursor: pointer; }
 .rods circle { fill: var(--ink); stroke: none; }
 /* placed from the cabinet's own centre: 50% and 440/930 of the drawing */
 .stage video { position: absolute; left: 50%; top: 47.312%; width: 76.952%; height: 57.634%; border-radius: 3.2% / 4.8%; background: var(--set); object-fit: cover; transform-origin: 0 0; will-change: transform; }
-.power { padding: 0 24px; min-height: 48px; border: 0; background: none; color: inherit; font-size: 15px; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
+.power { position: relative; z-index: 1; margin-top: -24px; padding: 0 24px; min-height: 48px; border: 0; background: none; color: inherit; font-size: 15px; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
 
-.track { height: 420svh; margin-top: 40px; }
+.track { height: 320svh; margin-top: 120px; }
 .night { position: sticky; top: 0; display: grid; justify-items: center; align-content: center; text-align: center; min-height: 100svh; padding-block: 24px; box-sizing: border-box; }
 .clock { font-size: clamp(64px, min(12vw, 18svh), 152px); font-weight: 700; line-height: 1; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .line.line { animation: arrive .5s var(--ease); font-size: clamp(24px, 3.2vw, 40px); line-height: 1.2; font-weight: 500; margin-top: 28px; text-align: center; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
-.scene { position: relative; width: min(100%, 400px, 50svh); margin-block: -12px -20px; }
-.disc { position: absolute; inset: 0; margin: auto; width: 56%; aspect-ratio: 1; height: fit-content; border-radius: 50%; background: var(--disc); transform: translateY(var(--rise)); transition: transform .9s var(--ease); }
-.scene > :last-child { position: relative; }
+/* the frame for this hour, over the sun or moon; sized so clock, line, frame and controls share one screen */
+.scene { position: relative; display: grid; place-items: center; width: min(100%, 680px, calc((100svh - 400px) * 1.52)); margin-block: 20px 16px; }
+.disc { position: absolute; top: 0; right: 0; width: 22%; aspect-ratio: 1; border-radius: 50%; background: var(--disc); transform: translate(46%, calc(-32% + var(--rise))); transition: transform .9s var(--ease); }
+.scene .shot { position: relative; width: 100%; box-shadow: 0 1px 2px color-mix(in oklab, var(--set) 12%, transparent); }
 .controls { position: relative; display: grid; justify-items: center; gap: 4px; }
 .controls > button { min-height: 52px; padding-inline: 32px; border-radius: 26px; font-size: 17px; font-weight: 700; }
 .controls input { width: min(280px, 70vw); height: 44px; margin: 0; accent-color: var(--ink); cursor: grab; }
-.after.after { font-size: 17px; line-height: 1.5; font-weight: 500; max-width: 52ch; margin-top: 4px; text-align: center; text-wrap: balance; }
+.after.after { font-size: 17px; line-height: 1.5; font-weight: 500; max-width: 52ch; margin: 4px auto 0; text-align: center; text-wrap: balance; }
 
-.together { display: grid; justify-items: center; text-align: center; gap: 16px; padding-block: 72px 48px; }
-.together .pill { padding: 4px 24px; }
+/* section heads: one size, left on the margin; the night and the close are the centred ones */
+.head.head { font-size: clamp(40px, 4.6vw, 64px); line-height: 1.05; letter-spacing: -0.03em; font-weight: 700; max-width: 18ch; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
+.copy.copy { font-size: 19px; line-height: 1.55; font-weight: 500; max-width: 46ch; text-wrap: pretty; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+
+/* Same twist, different couches: the one band of night, the real invite beside what it does */
+.shot, .invite { margin: 0; border-radius: 16px; overflow: hidden; background: var(--set); outline: 1px solid color-mix(in oklab, var(--ink) 10%, transparent); outline-offset: -1px; }
+.shot { aspect-ratio: 2304 / 1520; }
+.shot img, .invite img { display: block; width: 100%; height: auto; }
+.together { margin-top: 160px; padding-block: 120px; background: var(--set); color: var(--on-set); }
+.sync { display: grid; gap: 56px; }
+.invite { outline-color: color-mix(in oklab, var(--on-set) 14%, transparent); }
+.say { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 20px 64px; align-content: start; }
+.say > * { grid-column: 1; }
+.say .figure { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+
+/* hairline figures, drawn in the page's own colours; the plate is whatever they sit on */
+.figure { --hairline-plate: var(--sky); --hairline-hi: var(--ink); --hairline-edge: color-mix(in oklab, var(--ink) 75%, var(--sky)); --hairline-mid: color-mix(in oklab, var(--ink) 45%, var(--sky)); --hairline-lo: color-mix(in oklab, var(--ink) 20%, var(--sky)); }
+.together .figure { --hairline-plate: var(--set); --hairline-hi: var(--on-set); --hairline-edge: color-mix(in oklab, var(--on-set) 75%, var(--set)); --hairline-mid: color-mix(in oklab, var(--on-set) 45%, var(--set)); --hairline-lo: color-mix(in oklab, var(--on-set) 20%, var(--set)); }
+
+/* stars, out only in the small hours */
+.night::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .9s var(--ease);
+  --star: radial-gradient(1.5px 1.5px at 50% 50%, var(--ink) 99%, transparent);
+  background: var(--star), var(--star), var(--star), var(--star), var(--star), var(--star);
+  background-size: 173px 149px, 251px 211px, 389px 307px, 97px 263px, 311px 127px, 457px 389px;
+  background-position: 13px 41px, 97px 7px, 211px 163px, 53px 101px, 149px 61px, 301px 233px; }
+:root[data-sky='late'] .night::before { opacity: .5; }
+:root[data-sky='deep'] .night::before { opacity: .85; }
+.together .head, .sync .copy { color: var(--on-set); }
+.sync .quiet { font-size: 17px; }
+
+.close { display: grid; justify-items: center; text-align: center; padding-block: 200px 120px; }
+.close .head { margin-inline: auto; text-align: center; max-width: 16ch; }
+.close .copy { margin-top: 16px; text-align: center; }
+
+@media (max-width: 860px) {
+  .sync { gap: 32px; }
+  .say { grid-template-columns: minmax(0, 1fr); }
+  .say .figure { grid-column: 1; grid-row: auto; width: min(100%, 420px); justify-self: center; }
+  .together { margin-top: 120px; padding-block: 96px; }
+  .close { padding-top: 160px; }
+  .disc { top: auto; right: auto; bottom: 0; left: 0; transform: translate(-20%, calc(45% + var(--rise) / 3)); }
+}
 
 .foot { padding-block: 24px 40px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 48px; font-size: 14px; line-height: 1.6; }
 .peerlist { flex-basis: 100%; display: grid; justify-items: center; margin-bottom: 24px; }
@@ -111,7 +159,7 @@ button { font: inherit; cursor: pointer; }
 /* too short to stick: the section scrolls normally and only the controls move the clock */
 @media (max-height: 599px) { .track { height: auto; } .night { position: static; } }
 @media (prefers-reduced-motion: reduce) {
-  :root, .disc { transition: none; }
+  :root, .disc, .night::before { transition: none; }
   .line.line { animation: none; }
   .pill button:active { transform: none; }
 }
