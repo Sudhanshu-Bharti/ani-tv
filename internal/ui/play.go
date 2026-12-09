@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -110,6 +111,9 @@ func (m *Model) handlePlay(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		best, sure := match.Best(msg.p.Titles, msg.results)
+		if i := slices.IndexFunc(msg.results, func(r anicli.Result) bool { return r.AniList == msg.p.ID }); i >= 0 {
+			best, sure = msg.results[i], true // the source knows the AniList id: no guessing
+		}
 		mt := library.Match{Query: msg.query, Index: best.Index, Title: best.Title, Episodes: best.Episodes}
 		if sure {
 			return m.playWith(msg.p, mt)
@@ -189,12 +193,14 @@ func (m *Model) playWith(p playMsg, mt library.Match) tea.Cmd {
 	}
 	start, _ := m.d.Lib.ResumeAt(p.ID, p.Ep)
 	set := m.d.Lib.Settings
-	cmd := m.d.Ani.PlayCmd(anicli.PlayOpts{Query: mt.Query, Index: mt.Index, Ep: p.Ep, Dub: m.dubFor(p.ID),
-		Quality: set.Quality, Start: start, Skip: set.SkipIntro && m.d.CanSkip, Room: p.Room, Name: m.partyName()})
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	opts := anicli.PlayOpts{Query: mt.Query, Index: mt.Index, Ep: p.Ep, Dub: m.dubFor(p.ID), Quality: set.Quality, Start: start,
+		Skip: set.SkipIntro && m.d.CanSkip, Room: p.Room, Name: m.partyName(), Title: p.Title, AniList: p.ID}
+	ani := m.d.Ani
 	stop := m.showOnDiscord(p)
 	return tea.Batch(copyInvite, func() tea.Msg {
+		cmd := ani.PlayCmd(opts) // looks the stream up over the network
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
 		err := cmd.Run()
 		stop()
 		if err != nil {

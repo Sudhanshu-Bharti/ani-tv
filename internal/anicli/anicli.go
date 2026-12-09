@@ -3,6 +3,7 @@
 package anicli
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"errors"
@@ -13,12 +14,14 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Result struct {
 	Index    int
 	Title    string
 	Episodes int
+	AniList  int // 0 when unknown
 }
 
 var (
@@ -116,6 +119,13 @@ func (d *Driver) env() []string {
 // Search returns ani-cli's results for query. ani-cli exits non-zero after
 // the fake menu returns nothing; that is expected and ignored.
 func (d *Driver) Search(ctx context.Context, query string, dub bool) ([]Result, error) {
+	if shows, err := search(ctx, query); err == nil && len(shows) > 0 { // same list ani-cli shows; it doesn't depend on dub
+		rs := make([]Result, len(shows))
+		for i, s := range shows {
+			rs[i] = Result{Index: i + 1, Title: s.title, AniList: s.anilist}
+		}
+		return rs, nil
+	}
 	if d.Shell == "" {
 		return nil, errors.New("no POSIX shell found to run ani-cli")
 	}
@@ -160,9 +170,17 @@ type PlayOpts struct {
 	Skip    bool    // skip intros (needs ani-skip)
 	Room    string  // set: a watch party, played through Syncplay in this room
 	Name    string  // what the others in the room see
+	Title   string  // shown in mpv's window
+	AniList int     // the show's AniList id, to find it exactly
 }
 
+// PlayCmd plays one episode in mpv; Run() returns when mpv closes. It looks the
+// stream up itself first (seconds, over the network, so call it off the UI
+// thread) and falls back to running ani-cli when that fails.
 func (d *Driver) PlayCmd(o PlayOpts) *exec.Cmd {
+	if c := d.nativePlay(o); c != nil {
+		return c
+	}
 	args := []string{"-S", strconv.Itoa(o.Index), "-e", strconv.Itoa(o.Ep), "-q", o.Quality}
 	if o.Dub {
 		args = append(args, "--dub")
@@ -265,10 +283,52 @@ func (d *Driver) PlayFileCmd(path string, start float64, title string) *exec.Cmd
 	if start > 0 {
 		args = append(args, "--start="+strconv.Itoa(max(0, int(start)-5)))
 	}
-	c := exec.Command(d.Shell, append([]string{"-c", `exec "$0" "$@"`, MpvName}, append(args, path)...)...)
+	return d.run(MpvName, append(args, path)...)
+}
+
+// run starts prog with args, found on ani-cli's PATH, without a shell script in between.
+func (d *Driver) run(prog string, args ...string) *exec.Cmd {
+	c := exec.Command(d.Shell, append([]string{"-c", `exec "$0" "$@"`, prog}, args...)...)
 	c.Env = d.env()
 	c.Stdin = nil
 	return c
+}
+
+// nativePlay is PlayCmd without ani-cli; nil when the stream can't be found this way.
+func (d *Driver) nativePlay(o PlayOpts) *exec.Cmd {
+	if d.Shell == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	l, s, err := resolve(ctx, o)
+	if err != nil {
+		return nil
+	}
+	args := l.mpvArgs()
+	if o.Skip && s.mal != "" {
+		if out, err := d.run("ani-skip", "-i", s.mal, "-e", strconv.Itoa(o.Ep)).Output(); err == nil {
+			args = append(args, strings.Fields(string(out))...) // before ours: it sets plain --script-opts
+		}
+	}
+	dir := d.posDir()
+	os.Remove(filepath.Join(dir, posFile))
+	args = append(args, "--scripts-append="+filepath.Join(dir, "resume.lua"),
+		"--script-opts-append=anitv-out="+filepath.Join(dir, posFile))
+	if o.Start > 0 && o.Room == "" {
+		args = append(args, "--start="+strconv.Itoa(max(0, int(o.Start)-5)))
+	}
+	title := cmp.Or(o.Title, s.title)
+	args = append(args, fmt.Sprintf("--force-media-title=%s Episode %d", title, o.Ep))
+	if o.Room != "" {
+		mpv, err := exec.LookPath(MpvName)
+		if err != nil {
+			mpv = MpvName
+		}
+		return d.run(d.Syncplay(), append([]string{"--no-gui", "--no-store", "-a", SyncplayServer, "-r", o.Room,
+			"-n", o.Name, "--player-path", mpv, l.url, "--"}, args...)...)
+	}
+	return d.run(MpvName, append(args, l.url)...)
 }
 
 // FindVideo returns the video file ani-cli saved in dir.
