@@ -380,6 +380,35 @@ func (l link) mpvArgs() []string {
 	return a
 }
 
+// vlcArgs are VLC's flags for l, then the stream, all fetched through p.
+func (l link) vlcArgs(p *proxy, title string, start float64) []string {
+	tok := p.add(l)
+	a := vlcArgs(title, start, p.url(tok, "video", l.url))
+	var slaves []string
+	if l.sub != "" {
+		// VLC tells a slave's type by the extension, and subtitles here pose
+		// as .jpeg; it still reads the content to find the actual format
+		slaves = append(slaves, p.url(tok, "subs.srt", l.sub))
+	}
+	if l.audio != "" {
+		slaves = append(slaves, p.url(tok, "audio.m4a", l.audio))
+	}
+	if len(slaves) > 0 {
+		a = append(a, ":input-slave="+strings.Join(slaves, "#")) // an option for this item, so after its URL
+	}
+	return a
+}
+
+// vlcArgs plays target in VLC and exits when it ends. VLC can't report where
+// it stopped, so closing it counts as watched.
+func vlcArgs(title string, start float64, target string) []string {
+	a := []string{"--play-and-exit", "--meta-title=" + title}
+	if start > 0 {
+		a = append(a, "--start-time="+strconv.Itoa(max(0, int(start)-5)))
+	}
+	return append(a, target)
+}
+
 // resolve finds the stream for o: the show is the search result with o's
 // AniList id, else the saved match index.
 func resolve(ctx context.Context, o PlayOpts) (link, show, error) {

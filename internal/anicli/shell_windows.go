@@ -16,6 +16,12 @@ const (
 	shellName = "bash (Git for Windows)"
 )
 
+// vlcPaths are where VLC's installer puts it; it doesn't add itself to PATH.
+var vlcPaths = []string{
+	filepath.Join(os.Getenv("ProgramFiles"), "VideoLAN", "VLC", "vlc.exe"),
+	filepath.Join(os.Getenv("ProgramFiles(x86)"), "VideoLAN", "VLC", "vlc.exe"),
+}
+
 // findShell returns Git for Windows' bin\bash.exe, which sets up the msys PATH
 // ani-cli needs. System32\bash.exe is WSL and is never used.
 func findShell() (string, error) {

@@ -53,8 +53,14 @@ func run(join string) error {
 	if err != nil {
 		return err
 	}
-	d := ui.Deps{Lib: lib, AL: anilist.New(cache), Ani: drv, Missing: drv.CheckDeps(), Img: img.NewStore(filepath.Join(cache, "img")),
+	drv.UseVLC = func() bool { return lib.Settings.Player == "vlc" }
+	missing := drv.CheckDeps()
+	if drv.VLC != "" && !drv.Has(anicli.MpvName) {
+		lib.Settings.Player = "vlc" // only VLC is installed
+	}
+	d := ui.Deps{Lib: lib, AL: anilist.New(cache), Ani: drv, Missing: missing, Img: img.NewStore(filepath.Join(cache, "img")),
 		CanSkip:     drv.Has("ani-skip"),
+		CanVLC:      drv.VLC != "",
 		CanParty:    drv.Syncplay() != "",
 		CanDownload: drv.Has("yt-dlp") || drv.Has("ffmpeg"),
 		DownloadDir: downloadDir(),

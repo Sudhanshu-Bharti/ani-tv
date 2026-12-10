@@ -54,6 +54,22 @@ type Driver struct {
 	// PosDir holds the mpv resume script and its position file. It must have
 	// no spaces (ani-cli word-splits player flags); "" turns resume off.
 	PosDir string
+	// VLC is VLC's path ("" = not installed); UseVLC says the user picked it.
+	VLC    string
+	UseVLC func() bool
+}
+
+// vlc reports whether plays go to VLC instead of mpv.
+func (d *Driver) vlc() bool { return d.VLC != "" && d.UseVLC != nil && d.UseVLC() }
+
+// findVLC returns VLC's path: on PATH, else where its installer puts it.
+func findVLC() string {
+	for _, p := range append([]string{"vlc"}, vlcPaths...) {
+		if p, err := exec.LookPath(p); err == nil {
+			return p
+		}
+	}
+	return ""
 }
 
 //go:embed resume.lua
@@ -81,6 +97,7 @@ func NewDriver(cacheDir string) (*Driver, error) {
 		return nil, err
 	}
 	d.PosDir = noSpacePath(d.FakeDir)
+	d.VLC = findVLC()
 	return d, nil
 }
 
@@ -181,6 +198,7 @@ func (d *Driver) PlayCmd(o PlayOpts) *exec.Cmd {
 	if c := d.nativePlay(o); c != nil {
 		return c
 	}
+	// shortcut: the ani-cli fallback always uses mpv (ani-cli runs VLC in the background, so we couldn't tell when it closes); fails without mpv
 	args := []string{"-S", strconv.Itoa(o.Index), "-e", strconv.Itoa(o.Ep), "-q", o.Quality}
 	if o.Dub {
 		args = append(args, "--dub")
@@ -233,7 +251,7 @@ func (d *Driver) CheckDeps() []string {
 	}
 	var missing []string
 	for _, p := range depNames() {
-		if !d.Has(p) {
+		if !d.Has(p) && (p != MpvName || d.VLC == "") { // VLC can stand in for mpv
 			missing = append(missing, p)
 		}
 	}
@@ -277,6 +295,9 @@ func (d *Driver) DownloadCmd(o PlayOpts, dir string) *exec.Cmd {
 func (d *Driver) PlayFileCmd(path string, start float64, title string) *exec.Cmd {
 	dir := d.posDir()
 	os.Remove(filepath.Join(dir, posFile))
+	if d.vlc() {
+		return exec.Command(d.VLC, vlcArgs(title, start, path)...)
+	}
 	// argv, not a flag string, so paths with spaces are fine here
 	args := []string{"--script=" + filepath.Join(dir, "resume.lua"),
 		"--script-opts=anitv-out=" + filepath.Join(dir, posFile), "--force-media-title=" + title}
@@ -305,21 +326,29 @@ func (d *Driver) nativePlay(o PlayOpts) *exec.Cmd {
 	if err != nil {
 		return nil
 	}
+	dir := d.posDir()
+	os.Remove(filepath.Join(dir, posFile))
+	title := cmp.Or(o.Title, s.title)
+	mediaTitle := fmt.Sprintf("%s Episode %d", title, o.Ep)
+	if d.vlc() && o.Room == "" { // watch parties stay on mpv: Syncplay drives it
+		p, err := startProxy()
+		if err != nil {
+			return nil
+		}
+		return exec.Command(d.VLC, l.vlcArgs(p, mediaTitle, o.Start)...)
+	}
 	args := l.mpvArgs()
 	if o.Skip && s.mal != "" {
 		if out, err := d.run("ani-skip", "-i", s.mal, "-e", strconv.Itoa(o.Ep)).Output(); err == nil {
 			args = append(args, strings.Fields(string(out))...) // before ours: it sets plain --script-opts
 		}
 	}
-	dir := d.posDir()
-	os.Remove(filepath.Join(dir, posFile))
 	args = append(args, "--scripts-append="+filepath.Join(dir, "resume.lua"),
 		"--script-opts-append=anitv-out="+filepath.Join(dir, posFile))
 	if o.Start > 0 && o.Room == "" {
 		args = append(args, "--start="+strconv.Itoa(max(0, int(o.Start)-5)))
 	}
-	title := cmp.Or(o.Title, s.title)
-	args = append(args, fmt.Sprintf("--force-media-title=%s Episode %d", title, o.Ep))
+	args = append(args, "--force-media-title="+mediaTitle)
 	if o.Room != "" {
 		mpv, err := exec.LookPath(MpvName)
 		if err != nil {

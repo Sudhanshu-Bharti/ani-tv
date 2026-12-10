@@ -12,6 +12,9 @@ const (
 	shellName = "sh"
 )
 
+// vlcPaths are where VLC installs when it isn't on PATH.
+var vlcPaths = []string{"/Applications/VLC.app/Contents/MacOS/VLC"}
+
 func findShell() (string, error) { return exec.LookPath("sh") }
 
 // freshPath: only Windows terminals keep a stale PATH that we can refresh.

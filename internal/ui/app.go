@@ -41,6 +41,7 @@ type Deps struct {
 	Missing []string
 	Img     *img.Store
 	CanSkip bool // ani-skip is installed, so intros can be skipped
+	CanVLC  bool // VLC is installed, so Settings offers it instead of mpv
 	// CanParty: Syncplay is installed. Join: a watch party room to join at start.
 	CanParty bool
 	Join     string

@@ -130,7 +130,7 @@ If you prefer the keyboard:
 | `Esc` | Back |
 | `q` | Quit |
 
-An episode counts as watched when you close mpv.
+An episode counts as watched when you close the player.
 
 ## Good to know
 
@@ -174,6 +174,11 @@ builds include; without it, closing mpv marks the episode as watched.
 ("Frieren: Beyond Journey's End" vs "Sousou no Frieren"). The first time you play
 something, ani-tv picks the closest match by title and season and asks you when it
 isn't sure. It remembers your answer.
+
+**Watching in VLC.** If VLC is installed, Settings has a "Video player" switch (with only
+VLC installed, ani-tv uses it without asking). VLC can't report where you stopped, so
+closing it marks the episode as watched and there's no resume. Skipping intros and watch
+parties still use mpv.
 
 **Accessibility.** Settings has a high-contrast mode. `NO_COLOR=1` turns colours
 off; the selected item stays marked without them.
