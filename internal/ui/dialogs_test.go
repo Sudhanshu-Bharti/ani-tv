@@ -82,3 +82,24 @@ func TestSkipIntroSetting(t *testing.T) {
 		t.Fatalf("play did not ask to skip intros: %+v", fp2.opts)
 	}
 }
+
+func TestPlayerSetting(t *testing.T) {
+	d, _ := testDeps(t)
+	if strings.Contains(view(send(start(t, d), key("s"))), "Video player") {
+		t.Fatal("offered a player choice without VLC installed")
+	}
+	d.CanVLC = true
+	m := send(start(t, d), key("s"))
+	mustContain(t, m, "Video player")
+	for range 3 {
+		m = send(m, key("down"))
+	}
+	send(m, key("right"))
+	if d.Lib.Settings.Player != "vlc" {
+		t.Fatalf("player = %q", d.Lib.Settings.Player)
+	}
+	d.Lib.Matches[frierenID] = library.Match{Query: "frieren", Index: 1}
+	var pm tea.Model = start(t, d)
+	pm, _ = pm.Update(frierenPlay) // don't run the play: the player "still open"
+	mustContain(t, pm, "Close VLC to come back")
+}

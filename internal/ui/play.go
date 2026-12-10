@@ -184,7 +184,7 @@ func (m *Model) playWith(p playMsg, mt library.Match) tea.Cmd {
 	modal := &msgModal{m: m, locked: true, cover: m.coverOf(p.ID),
 		title: "▶ Playing " + p.Title,
 		text: fmt.Sprintf("Episode %d\n\n", p.Ep) +
-			dimStyle.Render("The video opens in its own window (mpv).\nClose mpv to come back — the episode is then marked as watched.")}
+			dimStyle.Render("The video opens in its own window ("+m.playerName()+").\nClose "+m.playerName()+" to come back — the episode is then marked as watched.")}
 	m.modal = modal
 	var copyInvite tea.Cmd
 	if p.Room != "" {
@@ -317,10 +317,18 @@ func (m *Model) startDownload(p playMsg, mt library.Match) tea.Cmd {
 	return tea.Batch(m.notify(fmt.Sprintf("Downloading ep %d in the background…", p.Ep)), run)
 }
 
+// playerName is the video player plays open in (watch parties always use mpv).
+func (m *Model) playerName() string {
+	if m.d.CanVLC && m.d.Lib.Settings.Player == "vlc" {
+		return "VLC"
+	}
+	return "mpv"
+}
+
 // playFile plays a downloaded episode directly in mpv (offline).
 func (m *Model) playFile(p playMsg, path string) tea.Cmd {
 	m.modal = &msgModal{m: m, locked: true, cover: m.coverOf(p.ID), title: "▶ Playing " + p.Title,
-		text: fmt.Sprintf("Episode %d · downloaded\n\n", p.Ep) + dimStyle.Render("Close mpv to come back.")}
+		text: fmt.Sprintf("Episode %d · downloaded\n\n", p.Ep) + dimStyle.Render("Close "+m.playerName()+" to come back.")}
 	start, _ := m.d.Lib.ResumeAt(p.ID, p.Ep)
 	cmd := m.d.Ani.PlayFileCmd(path, start, fmt.Sprintf("%s Episode %d", p.Title, p.Ep))
 	stop := m.showOnDiscord(p)

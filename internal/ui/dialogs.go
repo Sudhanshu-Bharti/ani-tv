@@ -70,7 +70,7 @@ func (d *msgModal) Hints() string {
 		return "u update ani-cli & try again · esc close"
 	}
 	if d.locked {
-		return "close mpv to come back · ctrl+c force quit"
+		return "close " + d.m.playerName() + " to come back · ctrl+c force quit"
 	}
 	return "esc close"
 }
@@ -137,8 +137,8 @@ var helpKeys = []struct{ group, keys, what string }{
 	{"Your list", "w", "save to or remove from My List"},
 	{"", "[  ]", "switch My List tabs · previous / next season (details)"},
 	{"", "f", "filter My List by name"},
-	{"Other", "s", "settings: audio, quality, high contrast"},
-	{"", "q", "quit"},
+	{"Other", "ctrl+k  :", "commands: run anything, or jump to one of your shows"},
+	{"", "s / q", "settings (audio, quality, contrast) / quit"},
 }
 
 func (helpModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
@@ -227,6 +227,8 @@ func (s *settingsModal) Update(msg tea.Msg) (overlay, tea.Cmd) {
 		case "contrast":
 			set.HighContrast = !set.HighContrast
 			setTheme(set.HighContrast)
+		case "player":
+			set.Player = map[string]string{"": "vlc", "vlc": ""}[set.Player]
 		case "skip":
 			set.SkipIntro = !set.SkipIntro
 		case "discord":
@@ -279,6 +281,9 @@ func (s *settingsModal) View(w, h int) string {
 		"",
 		label("contrast", fmt.Sprintf("%-15s", "High contrast")) + opt([]string{"Off", "On"}, contrast),
 	}
+	if s.m.d.CanVLC {
+		rows = append(rows, "", label("player", fmt.Sprintf("%-15s", "Video player"))+opt([]string{"mpv", "VLC"}, s.m.playerName()))
+	}
 	if s.m.d.CanSkip {
 		skip := "Off"
 		if set.SkipIntro {
@@ -310,6 +315,9 @@ func (s *settingsModal) View(w, h int) string {
 // keys names the settings shown, in order; some need a tool or an app id.
 func (s *settingsModal) keys() []string {
 	k := []string{"audio", "quality", "contrast"}
+	if s.m.d.CanVLC {
+		k = append(k, "player")
+	}
 	if s.m.d.CanSkip {
 		k = append(k, "skip")
 	}

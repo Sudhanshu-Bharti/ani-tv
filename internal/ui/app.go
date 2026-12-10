@@ -41,6 +41,7 @@ type Deps struct {
 	Missing []string
 	Img     *img.Store
 	CanSkip bool // ani-skip is installed, so intros can be skipped
+	CanVLC  bool // VLC is installed, so Settings offers it instead of mpv
 	// CanParty: Syncplay is installed. Join: a watch party room to join at start.
 	CanParty bool
 	Join     string
@@ -102,6 +103,7 @@ type Model struct {
 	stack       []screen        // pages opened on top of the current nav root
 	status      string          // last error worth showing (e.g. save failed)
 	pending     overlay         // "Finding…" dialog awaiting ani-cli results
+	frame       string          // what Update last rendered; View shows it instead of rendering again
 	downloading map[string]bool // "id#ep" being saved in the background
 	newVersion  string          // a newer release tag, once known
 
@@ -194,10 +196,12 @@ func (m *Model) switchNav(i int) tea.Cmd {
 // needs and starts loading them (View can't return commands).
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.update(msg)
+	m.frame = ""
 	if len(m.d.Missing) > 0 || m.d.Img == nil {
 		return m, cmd
 	}
 	frame := m.render()
+	m.frame = frame
 	cmds := []tea.Cmd{cmd, m.gfxAfterRender(frame)}
 	for url := range m.want {
 		m.requested[url] = true
@@ -333,6 +337,16 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.stack = m.stack[:len(m.stack)-1]
 		}
 		return nil
+	case paletteRunMsg:
+		if msg.c.do != nil {
+			return msg.c.do(m)
+		}
+		return m.press(tea.KeyPressMsg{Code: rune(msg.c.key[0]), Text: msg.c.key})
+	case paletteSearchMsg:
+		focus := m.switchNav(1)
+		s := m.roots[1].(*search)
+		s.in.SetValue(msg.q)
+		return tea.Batch(focus, s.run())
 	case openShowMsg:
 		s, cmd := newShow(m, msg.ID)
 		m.push(s)
@@ -386,8 +400,10 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		m.modal, cmd = m.modal.Update(k)
 		return cmd
 	}
-	// Tab never types anything, so it switches tabs even while the search box has focus.
+	// Tab and ctrl+k never type anything, so they work even while a text box has focus.
 	switch ks {
+	case "ctrl+k":
+		return m.openPalette()
 	case "tab":
 		return m.switchNav((m.nav + 1) % len(navNames))
 	case "shift+tab":
@@ -414,6 +430,8 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		case "?":
 			m.modal = helpModal{}
 			return nil
+		case ":":
+			return m.openPalette()
 		case "s":
 			m.modal = &settingsModal{m: m}
 			return nil
@@ -430,7 +448,11 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *Model) View() tea.View {
-	v := tea.NewView(m.render())
+	frame := m.frame
+	if frame == "" {
+		frame = m.render()
+	}
+	v := tea.NewView(frame)
 	v.AltScreen = true
 	v.WindowTitle = "ani-tv"
 	v.MouseMode = tea.MouseModeCellMotion // clicks and wheel, no hover traffic

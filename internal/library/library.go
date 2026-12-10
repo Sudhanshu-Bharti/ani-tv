@@ -65,9 +65,10 @@ type Settings struct {
 	Dub          bool
 	Quality      string
 	HighContrast bool
-	SkipIntro    bool `json:",omitempty"`
-	Discord      bool `json:",omitempty"` // show what's playing on the Discord profile
-	Welcomed     bool // first-run welcome was shown
+	SkipIntro    bool   `json:",omitempty"`
+	Discord      bool   `json:",omitempty"` // show what's playing on the Discord profile
+	Welcomed     bool   // first-run welcome was shown
+	Player       string `json:",omitempty"` // "vlc", or "" for mpv
 }
 
 type Library struct {
