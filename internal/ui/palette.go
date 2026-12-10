@@ -176,4 +176,6 @@ func (p *paletteModal) View(w, h int) string {
 	return strings.Join(lines, "\n")
 }
 
-func (p *paletteModal) Hints() string { return "type to filter · ↑↓ choose · enter run · esc close" }
+func (p *paletteModal) Hints() string {
+	return "type to filter · ↑↓ choose · enter run · esc close"
+}
