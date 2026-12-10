@@ -137,8 +137,8 @@ var helpKeys = []struct{ group, keys, what string }{
 	{"Your list", "w", "save to or remove from My List"},
 	{"", "[  ]", "switch My List tabs · previous / next season (details)"},
 	{"", "f", "filter My List by name"},
-	{"Other", "s", "settings: audio, quality, high contrast"},
-	{"", "q", "quit"},
+	{"Other", "ctrl+k  :", "commands: run anything, or jump to one of your shows"},
+	{"", "s / q", "settings (audio, quality, contrast) / quit"},
 }
 
 func (helpModal) Update(msg tea.Msg) (overlay, tea.Cmd) {

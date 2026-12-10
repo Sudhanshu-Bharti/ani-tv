@@ -41,6 +41,7 @@ func frames(t *testing.T, w, h int) map[string]string {
 		"history":  fresh(key("3"), key("]"), key("]"), key("]")),
 		"help":     fresh(key("?")),
 		"settings": fresh(key("s")),
+		"palette":  fresh(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl}),
 		"picker":   fresh(playMsg{ID: 9, Title: "Blue Lock", Titles: []string{"Blue Lock"}, Ep: 1}),
 	}
 }

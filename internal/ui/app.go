@@ -337,6 +337,16 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.stack = m.stack[:len(m.stack)-1]
 		}
 		return nil
+	case paletteRunMsg:
+		if msg.c.do != nil {
+			return msg.c.do(m)
+		}
+		return m.press(tea.KeyPressMsg{Code: rune(msg.c.key[0]), Text: msg.c.key})
+	case paletteSearchMsg:
+		focus := m.switchNav(1)
+		s := m.roots[1].(*search)
+		s.in.SetValue(msg.q)
+		return tea.Batch(focus, s.run())
 	case openShowMsg:
 		s, cmd := newShow(m, msg.ID)
 		m.push(s)
@@ -390,8 +400,10 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		m.modal, cmd = m.modal.Update(k)
 		return cmd
 	}
-	// Tab never types anything, so it switches tabs even while the search box has focus.
+	// Tab and ctrl+k never type anything, so they work even while a text box has focus.
 	switch ks {
+	case "ctrl+k":
+		return m.openPalette()
 	case "tab":
 		return m.switchNav((m.nav + 1) % len(navNames))
 	case "shift+tab":
@@ -418,6 +430,8 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		case "?":
 			m.modal = helpModal{}
 			return nil
+		case ":":
+			return m.openPalette()
 		case "s":
 			m.modal = &settingsModal{m: m}
 			return nil

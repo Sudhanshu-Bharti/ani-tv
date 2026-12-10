@@ -127,6 +127,7 @@ If you prefer the keyboard:
 | `s` | Settings: audio, video quality, high contrast, skip intros |
 | `U` | How to update, when a new version is out |
 | `?` | Show every key |
+| `Ctrl+K` or `:` | Commands: type what you want to do, or a show to jump to it |
 | `Esc` | Back |
 | `q` | Quit |
 
