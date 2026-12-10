@@ -103,6 +103,7 @@ type Model struct {
 	stack       []screen        // pages opened on top of the current nav root
 	status      string          // last error worth showing (e.g. save failed)
 	pending     overlay         // "Finding…" dialog awaiting ani-cli results
+	frame       string          // what Update last rendered; View shows it instead of rendering again
 	downloading map[string]bool // "id#ep" being saved in the background
 	newVersion  string          // a newer release tag, once known
 
@@ -195,10 +196,12 @@ func (m *Model) switchNav(i int) tea.Cmd {
 // needs and starts loading them (View can't return commands).
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.update(msg)
+	m.frame = ""
 	if len(m.d.Missing) > 0 || m.d.Img == nil {
 		return m, cmd
 	}
 	frame := m.render()
+	m.frame = frame
 	cmds := []tea.Cmd{cmd, m.gfxAfterRender(frame)}
 	for url := range m.want {
 		m.requested[url] = true
@@ -431,7 +434,11 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *Model) View() tea.View {
-	v := tea.NewView(m.render())
+	frame := m.frame
+	if frame == "" {
+		frame = m.render()
+	}
+	v := tea.NewView(frame)
 	v.AltScreen = true
 	v.WindowTitle = "ani-tv"
 	v.MouseMode = tea.MouseModeCellMotion // clicks and wheel, no hover traffic

@@ -87,6 +87,7 @@ func (stubModal) Hints() string                     { return "esc close" }
 func TestOverlayCentred(t *testing.T) {
 	m := testModel(t)
 	m.modal = stubModal{}
+	m.Update(nil) // state changes reach the screen through Update
 	v := view(m)
 	if !strings.Contains(v, "MODAL-TEXT") || !strings.Contains(v, "ani-tv") {
 		t.Fatalf("missing modal or base:\n%s", v)
@@ -129,6 +130,7 @@ func TestAccentFor(t *testing.T) {
 func TestToastShows(t *testing.T) {
 	m := testModel(t)
 	m.notify("Added to My List")
+	m.Update(nil)
 	mustContain(t, m, "Added to My List")
 }
 
