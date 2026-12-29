@@ -71,14 +71,15 @@ export function Player({ src, subtitles, startAt, onProgress, onEnded, onError }
         hlsRef.current = null;
       };
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      // Safari native HLS
       video.src = src;
-      video.addEventListener("loadedmetadata", () => {
+      const onMeta = () => {
         if (startAt && startAt > 5) {
           video.currentTime = startAt - 5;
         }
         video.play().catch(() => {});
-      });
+      };
+      video.addEventListener("loadedmetadata", onMeta);
+      return () => video.removeEventListener("loadedmetadata", onMeta);
     }
   }, [src, startAt, onError]);
 

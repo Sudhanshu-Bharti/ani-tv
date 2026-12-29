@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import type { Media } from "../../../lib/types";
 import { useLibrary } from "../../../lib/use-library";
@@ -18,6 +18,7 @@ interface StreamData {
 export default function WatchPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const id = Number(params.id);
   const ep = Number(params.ep);
   const { library, savePosition, markWatched } = useLibrary();
@@ -25,8 +26,9 @@ export default function WatchPage() {
   const [stream, setStream] = useState<StreamData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [marked, setMarked] = useState(false);
-  const dub = library.settings.dub;
+  const markedRef = useRef(false);
+  const retries = useRef(0);
+  const dub = searchParams.get("dub") === "true" || library.settings.dub;
 
   const loadStream = useCallback(
     async (show: Media) => {
@@ -50,7 +52,8 @@ export default function WatchPage() {
   useEffect(() => {
     setLoading(true);
     setStream(null);
-    setMarked(false);
+    markedRef.current = false;
+    retries.current = 0;
     fetch(`/api/show/${id}`)
       .then((r) => r.json())
       .then((data: Media) => {
@@ -69,24 +72,26 @@ export default function WatchPage() {
 
   const handleProgress = useCallback(
     (pos: number, dur: number) => {
+      if (!title) return;
       savePosition(id, title, total, ep, pos, dur);
     },
     [id, title, total, ep, savePosition],
   );
 
   const handleEnded = useCallback(() => {
-    if (!marked) {
+    if (!markedRef.current) {
+      markedRef.current = true;
       markWatched(id, title, total, ep);
-      setMarked(true);
     }
-  }, [id, title, total, ep, markWatched, marked]);
+  }, [id, title, total, ep, markWatched]);
 
   const handleError = useCallback(
     (retryable: boolean) => {
-      if (retryable && media) {
+      if (retryable && media && retries.current < 3) {
+        retries.current++;
         loadStream(media);
       } else {
-        setError("Playback error");
+        setError(retryable ? "Stream failed after retries" : "Playback error");
       }
     },
     [media, loadStream],

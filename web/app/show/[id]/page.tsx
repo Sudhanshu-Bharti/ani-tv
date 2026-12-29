@@ -105,7 +105,7 @@ export default function ShowPage() {
 
           <div className="flex flex-wrap gap-2 pt-2">
             <button
-              onClick={() => router.push(`/watch/${id}/${next}`)}
+              onClick={() => router.push(`/watch/${id}/${next}${dub ? "?dub=true" : ""}`)}
               className="bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
             >
               ▶ Play ep {next}

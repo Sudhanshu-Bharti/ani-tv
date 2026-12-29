@@ -86,9 +86,9 @@ func ProxyHandler(s *Store, w http.ResponseWriter, r *http.Request, token, path 
 
 	switch {
 	case path == "master.m3u8":
-		proxyPlaylist(w, r, stream, token, e.domains)
+		proxyPlaylist(w, r, s, stream, token)
 	case strings.HasPrefix(path, "seg/"):
-		proxySegment(w, r, stream, token, path[4:], e.domains)
+		proxySegment(w, r, s, stream, token, path[4:])
 	case path == "subs":
 		proxyDirect(w, r, stream, stream.Sub)
 	case path == "audio":
@@ -98,7 +98,30 @@ func ProxyHandler(s *Store, w http.ResponseWriter, r *http.Request, token, path 
 	}
 }
 
-func proxyPlaylist(w http.ResponseWriter, r *http.Request, stream Stream, token string, domains []string) {
+func (s *Store) addDomains(token string, hosts []string) {
+	if len(hosts) == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.entries[token]
+	if !ok {
+		return
+	}
+	seen := make(map[string]bool, len(e.domains))
+	for _, d := range e.domains {
+		seen[d] = true
+	}
+	for _, h := range hosts {
+		if !seen[h] {
+			e.domains = append(e.domains, h)
+			seen[h] = true
+		}
+	}
+	s.entries[token] = e
+}
+
+func proxyPlaylist(w http.ResponseWriter, r *http.Request, s *Store, stream Stream, token string) {
 	body, err := fetchWithHeaders(r.Context(), stream.URL, stream.Referer, stream.Origin)
 	if err != nil {
 		http.Error(w, err.Error(), 502)
@@ -107,6 +130,7 @@ func proxyPlaylist(w http.ResponseWriter, r *http.Request, stream Stream, token 
 
 	lines := strings.Split(string(body), "\n")
 	var out []string
+	var newDomains []string
 	for i, line := range lines {
 		line = strings.TrimRight(line, "\r")
 		if strings.HasPrefix(line, "#EXT-X-STREAM-INF:") || strings.HasPrefix(line, "#EXT-X-I-FRAME-STREAM-INF:") {
@@ -131,11 +155,16 @@ func proxyPlaylist(w http.ResponseWriter, r *http.Request, stream Stream, token 
 		}
 		if line != "" && !strings.HasPrefix(line, "#") && i > 0 {
 			absURL := resolveURL(line, stream.URL)
+			if parsed, e := url.Parse(absURL); e == nil && parsed.Host != "" {
+				newDomains = append(newDomains, parsed.Host)
+			}
 			encoded := base64.URLEncoding.EncodeToString([]byte(absURL))
 			line = fmt.Sprintf("/api/proxy/%s/seg/%s", token, encoded)
 		}
 		out = append(out, line)
 	}
+
+	s.addDomains(token, newDomains)
 
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -168,7 +197,7 @@ func resolveURL(u, baseURL string) string {
 	return dir[:strings.LastIndex(dir, "/")+1] + u
 }
 
-func proxySegment(w http.ResponseWriter, r *http.Request, stream Stream, token, encoded string, domains []string) {
+func proxySegment(w http.ResponseWriter, r *http.Request, s *Store, stream Stream, token, encoded string) {
 	raw, err := base64.URLEncoding.DecodeString(encoded)
 	if err != nil {
 		http.Error(w, "bad segment encoding", 400)
@@ -181,6 +210,10 @@ func proxySegment(w http.ResponseWriter, r *http.Request, stream Stream, token, 
 		http.Error(w, "bad segment URL", 400)
 		return
 	}
+	s.mu.RLock()
+	e := s.entries[token]
+	domains := e.domains
+	s.mu.RUnlock()
 	allowed := false
 	for _, d := range domains {
 		if parsed.Host == d {
