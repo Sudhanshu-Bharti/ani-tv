@@ -10,11 +10,11 @@ export default function ListPage() {
   const [tab, setTab] = useState<Tab>("watching");
   const { library, continueWatching, nextEp } = useLibrary();
 
-  const tabs: { key: Tab; label: string }[] = [
-    { key: "watching", label: "Watching" },
-    { key: "watchLater", label: "Watch Later" },
-    { key: "completed", label: "Completed" },
-    { key: "history", label: "History" },
+  const tabs: { key: Tab; label: string; count: number }[] = [
+    { key: "watching", label: "Watching", count: continueWatching().length },
+    { key: "watchLater", label: "Watch Later", count: library.watchLater.length },
+    { key: "completed", label: "Completed", count: library.completed.length },
+    { key: "history", label: "History", count: Math.min(library.history.length, 50) },
   ];
 
   const watching = continueWatching();
@@ -35,140 +35,104 @@ export default function ListPage() {
     return `${days}d ago`;
   }
 
-  return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-white">My List</h1>
+  const emptyMsg: Record<Tab, string> = {
+    watching: "Nothing here yet — start watching something",
+    watchLater: "Add shows from their details page",
+    completed: "No completed shows yet",
+    history: "No watch history yet",
+  };
 
-      <div className="flex gap-1 bg-white/5 rounded-lg p-1">
+  const showGrid = (items: { id: number; title: string; cover: string; color: string; lastEp?: number; total?: number; resumeAt?: number; resumeDur?: number }[], showProgress = false) => (
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 animate-in">
+      {items.map((show) => (
+        <Link
+          key={show.id}
+          href={showProgress ? `/watch/${show.id}/${nextEp(show.id)}` : `/show/${show.id}`}
+          className="group block overflow-hidden rounded-xl bg-[#12101a] hover:translate-y-[-3px] transition-all duration-300 hover:shadow-lg hover:shadow-purple-500/5"
+        >
+          <div className="aspect-[3/4] relative overflow-hidden">
+            {show.cover ? (
+              <img src={show.cover} alt={show.title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" loading="lazy" />
+            ) : (
+              <div className="w-full h-full" style={{ background: show.color || "#1a1a2e" }} />
+            )}
+            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent opacity-80" />
+            <div className="absolute bottom-0 left-0 right-0 p-3 space-y-1.5">
+              <p className="text-[13px] font-semibold text-white/90 line-clamp-2">{show.title}</p>
+              {showProgress && show.lastEp && (
+                <p className="text-[10px] text-white/30 font-medium">
+                  ep {show.lastEp}{show.total && show.total > 0 ? ` / ${show.total}` : ""}
+                </p>
+              )}
+              {showProgress && show.resumeDur && show.resumeDur > 0 && (
+                <div className="h-0.5 rounded-full bg-white/[0.06] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-purple-500/70"
+                    style={{ width: `${Math.min(100, ((show.resumeAt || 0) / show.resumeDur) * 100)}%` }}
+                  />
+                </div>
+              )}
+              {!showProgress && tab === "completed" && (
+                <span className="text-[10px] text-emerald-400/50 font-medium">Completed</span>
+              )}
+            </div>
+          </div>
+        </Link>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="max-w-[1400px] mx-auto px-6 pt-24 pb-12 space-y-8">
+      <h1 className="text-3xl font-bold text-white tracking-tight">My List</h1>
+
+      <div className="flex gap-1 p-1 bg-white/[0.03] rounded-xl border border-white/[0.04]">
         {tabs.map((t) => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
-            className={`flex-1 text-sm py-2 rounded-md transition-colors ${
+            className={`flex-1 text-xs py-2.5 rounded-lg transition-all font-semibold tracking-wide ${
               tab === t.key
-                ? "bg-purple-600 text-white"
-                : "text-gray-400 hover:text-white"
+                ? "bg-white/[0.08] text-white shadow-sm"
+                : "text-white/30 hover:text-white/50"
             }`}
           >
             {t.label}
+            {t.count > 0 && (
+              <span className={`ml-1.5 text-[10px] ${tab === t.key ? "text-white/40" : "text-white/15"}`}>
+                {t.count}
+              </span>
+            )}
           </button>
         ))}
       </div>
 
-      {tab === "watching" && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-          {watching.map((show) => (
-            <Link
-              key={show.id}
-              href={`/watch/${show.id}/${nextEp(show.id)}`}
-              className="group block overflow-hidden rounded-lg bg-white/5 hover:bg-white/10 transition-colors"
-            >
-              <div className="aspect-[2/3] relative">
-                {show.cover ? (
-                  <img src={show.cover} alt={show.title} className="w-full h-full object-cover" loading="lazy" />
-                ) : (
-                  <div className="w-full h-full" style={{ background: show.color || "#1a1a2e" }} />
-                )}
-                <div className="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-black/80 to-transparent">
-                  <p className="text-xs text-white font-medium truncate">{show.title}</p>
-                  <p className="text-[10px] text-gray-400">
-                    ep {show.lastEp}{show.total > 0 ? `/${show.total}` : ""}
-                  </p>
-                  {show.resumeDur > 0 && (
-                    <div className="mt-1 h-0.5 rounded-full bg-white/20">
-                      <div
-                        className="h-full rounded-full bg-purple-500"
-                        style={{ width: `${Math.min(100, (show.resumeAt / show.resumeDur) * 100)}%` }}
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-            </Link>
-          ))}
-          {watching.length === 0 && (
-            <p className="col-span-full text-gray-500 text-center py-16">
-              Nothing here yet. Start watching something!
-            </p>
-          )}
-        </div>
-      )}
+      {tab === "watching" && watching.length > 0 && showGrid(watching, true)}
+      {tab === "watchLater" && watchLater.length > 0 && showGrid(watchLater)}
+      {tab === "completed" && completed.length > 0 && showGrid(completed)}
 
-      {tab === "watchLater" && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-          {watchLater.map((show) => (
-            <Link
-              key={show.id}
-              href={`/show/${show.id}`}
-              className="group block overflow-hidden rounded-lg bg-white/5 hover:bg-white/10 transition-colors"
-            >
-              <div className="aspect-[2/3] relative">
-                {show.cover ? (
-                  <img src={show.cover} alt={show.title} className="w-full h-full object-cover" loading="lazy" />
-                ) : (
-                  <div className="w-full h-full" style={{ background: show.color || "#1a1a2e" }} />
-                )}
-                <div className="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-black/80 to-transparent">
-                  <p className="text-xs text-white font-medium truncate">{show.title}</p>
-                </div>
-              </div>
-            </Link>
-          ))}
-          {watchLater.length === 0 && (
-            <p className="col-span-full text-gray-500 text-center py-16">
-              Add shows to your watch list from their details page.
-            </p>
-          )}
-        </div>
-      )}
-
-      {tab === "completed" && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-          {completed.map((show) => (
-            <Link
-              key={show.id}
-              href={`/show/${show.id}`}
-              className="group block overflow-hidden rounded-lg bg-white/5 hover:bg-white/10 transition-colors"
-            >
-              <div className="aspect-[2/3] relative">
-                {show.cover ? (
-                  <img src={show.cover} alt={show.title} className="w-full h-full object-cover" loading="lazy" />
-                ) : (
-                  <div className="w-full h-full" style={{ background: show.color || "#1a1a2e" }} />
-                )}
-                <div className="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-black/80 to-transparent">
-                  <p className="text-xs text-white font-medium truncate">{show.title}</p>
-                  <span className="text-[10px] text-green-400">✓ Complete</span>
-                </div>
-              </div>
-            </Link>
-          ))}
-          {completed.length === 0 && (
-            <p className="col-span-full text-gray-500 text-center py-16">
-              No completed shows yet.
-            </p>
-          )}
-        </div>
-      )}
-
-      {tab === "history" && (
-        <div className="space-y-1">
+      {tab === "history" && library.history.length > 0 && (
+        <div className="space-y-0.5 rounded-xl overflow-hidden animate-in">
           {library.history.slice(0, 50).map((entry, i) => (
             <Link
               key={`${entry.showId}-${entry.ep}-${i}`}
               href={`/watch/${entry.showId}/${entry.ep}`}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors"
+              className="flex items-center gap-4 px-4 py-3 hover:bg-white/[0.03] transition-colors rounded-lg"
             >
-              <span className="text-sm text-gray-200 flex-1 truncate">{entry.title}</span>
-              <span className="text-xs text-gray-500">ep {entry.ep}</span>
-              <span className="text-xs text-gray-600">{timeAgo(entry.at)}</span>
+              <span className="text-sm text-white/60 flex-1 truncate font-medium">{entry.title}</span>
+              <span className="text-[10px] text-white/20 bg-white/[0.04] px-2 py-0.5 rounded font-mono">ep {entry.ep}</span>
+              <span className="text-[10px] text-white/15 w-16 text-right font-mono">{timeAgo(entry.at)}</span>
             </Link>
           ))}
-          {library.history.length === 0 && (
-            <p className="text-gray-500 text-center py-16">
-              No watch history yet.
-            </p>
-          )}
+        </div>
+      )}
+
+      {((tab === "watching" && watching.length === 0) ||
+        (tab === "watchLater" && watchLater.length === 0) ||
+        (tab === "completed" && completed.length === 0) ||
+        (tab === "history" && library.history.length === 0)) && (
+        <div className="text-center py-24">
+          <p className="text-white/15 text-sm">{emptyMsg[tab]}</p>
         </div>
       )}
     </div>

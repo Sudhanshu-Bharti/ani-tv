@@ -99,19 +99,22 @@ export default function WatchPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-32">
-        <div className="animate-pulse text-gray-500">Loading stream...</div>
+      <div className="pt-16 max-w-[1400px] mx-auto">
+        <div className="aspect-video skeleton" />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center py-32 gap-4">
-        <p className="text-red-400">{error}</p>
+      <div className="flex flex-col items-center justify-center py-32 gap-5 pt-32">
+        <div className="w-14 h-14 rounded-2xl bg-red-500/10 flex items-center justify-center border border-red-500/10">
+          <span className="text-red-400/70 text-xl">!</span>
+        </div>
+        <p className="text-white/30 text-sm max-w-md text-center">{error}</p>
         <button
           onClick={() => media && loadStream(media)}
-          className="bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-lg text-sm"
+          className="bg-white/[0.06] hover:bg-white/[0.1] text-white/70 px-5 py-2.5 rounded-xl text-sm font-medium transition-all border border-white/[0.06]"
         >
           Retry
         </button>
@@ -120,56 +123,68 @@ export default function WatchPage() {
   }
 
   return (
-    <div className="flex flex-col lg:flex-row gap-4 -mt-6">
-      <div className="flex-1 min-w-0 space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-lg font-semibold text-white">{title}</h1>
-            <p className="text-sm text-gray-400">Episode {ep}</p>
-          </div>
-          <div className="flex gap-2">
-            {ep > 1 && (
-              <Link
-                href={`/watch/${id}/${ep - 1}`}
-                className="text-sm text-gray-400 hover:text-white px-3 py-1.5 rounded bg-white/5 transition-colors"
-              >
-                ◀ Prev
-              </Link>
+    <div className="pt-16">
+      <div className="max-w-[1400px] mx-auto">
+        <div className="flex flex-col lg:flex-row gap-0">
+          {/* Player area */}
+          <div className="flex-1 min-w-0">
+            {stream && (
+              <Player
+                src={stream.url}
+                subtitles={stream.subs}
+                audio={stream.audio}
+                startAt={resumeAt}
+                onProgress={handleProgress}
+                onEnded={handleEnded}
+                onError={handleError}
+              />
             )}
-            <Link
-              href={`/watch/${id}/${ep + 1}`}
-              className="text-sm text-gray-400 hover:text-white px-3 py-1.5 rounded bg-white/5 transition-colors"
-            >
-              Next ▶
-            </Link>
+
+            <div className="px-6 py-5 space-y-3">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h1 className="text-lg font-bold text-white tracking-tight">{title}</h1>
+                  <p className="text-xs text-white/30 mt-1 font-medium">
+                    Episode {ep}{total > 0 ? ` of ${total}` : ""}
+                  </p>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  {ep > 1 && (
+                    <Link
+                      href={`/watch/${id}/${ep - 1}${dub ? "?dub=true" : ""}`}
+                      className="text-xs text-white/40 hover:text-white/70 px-3 py-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.06] transition-all border border-white/[0.04] font-medium"
+                    >
+                      Prev
+                    </Link>
+                  )}
+                  <Link
+                    href={`/watch/${id}/${ep + 1}${dub ? "?dub=true" : ""}`}
+                    className="text-xs text-white px-4 py-2 rounded-lg bg-purple-500/80 hover:bg-purple-500 transition-all font-semibold"
+                  >
+                    Next
+                  </Link>
+                </div>
+              </div>
+
+              <Link
+                href={`/show/${id}`}
+                className="inline-block text-xs text-white/25 hover:text-white/40 transition-colors font-medium"
+              >
+                Show details
+              </Link>
+            </div>
+          </div>
+
+          {/* Sidebar */}
+          <div className="lg:w-80 shrink-0 border-l border-white/[0.04] bg-[#08070d]">
+            <div className="p-4">
+              <h2 className="text-xs font-semibold text-white/30 mb-3 uppercase tracking-widest">Episodes</h2>
+              {media && (
+                <EpisodeList showId={id} episodes={total} media={media} />
+              )}
+            </div>
           </div>
         </div>
-
-        {stream && (
-          <Player
-            src={stream.url}
-            subtitles={stream.subs}
-            audio={stream.audio}
-            startAt={resumeAt}
-            onProgress={handleProgress}
-            onEnded={handleEnded}
-            onError={handleError}
-          />
-        )}
-
-        <Link
-          href={`/show/${id}`}
-          className="inline-block text-sm text-purple-400 hover:text-purple-300"
-        >
-          ← Back to show
-        </Link>
-      </div>
-
-      <div className="lg:w-72 shrink-0">
-        <h2 className="text-sm font-medium text-gray-400 mb-2">Episodes</h2>
-        {media && (
-          <EpisodeList showId={id} episodes={total} media={media} />
-        )}
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import type { Library, LibraryShow } from "./types";
 
 const KEY = "ani-tv-library";
@@ -31,30 +31,19 @@ function write(lib: Library) {
   window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
 }
 
-let cache: Library | null = null;
-
-function subscribe(cb: () => void) {
-  const handler = (e: StorageEvent) => {
-    if (e.key === KEY || e.key === null) {
-      cache = null;
-      cb();
-    }
-  };
-  window.addEventListener("storage", handler);
-  return () => window.removeEventListener("storage", handler);
-}
-
-function getSnapshot(): Library {
-  if (!cache) cache = read();
-  return cache;
-}
-
-function getServerSnapshot(): Library {
-  return empty();
-}
-
 export function useLibrary() {
-  const library = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const [library, setLibrary] = useState<Library>(empty);
+
+  useEffect(() => {
+    setLibrary(read());
+    const handler = (e: StorageEvent) => {
+      if (e.key === KEY || e.key === null) setLibrary(read());
+    };
+    window.addEventListener("storage", handler);
+    return () => window.removeEventListener("storage", handler);
+  }, []);
+
+  const refresh = () => setLibrary(read());
 
   const markWatched = useCallback(
     (id: number, title: string, total: number, ep: number) => {
@@ -77,8 +66,8 @@ export function useLibrary() {
         lib.completed.push(id);
       }
 
-      cache = null;
       write(lib);
+      refresh();
     },
     [],
   );
@@ -97,8 +86,8 @@ export function useLibrary() {
       show.title = title;
       show.total = total;
       lib.shows[id] = show;
-      cache = null;
       write(lib);
+      refresh();
     },
     [],
   );
@@ -119,8 +108,8 @@ export function useLibrary() {
           };
         }
       }
-      cache = null;
       write(lib);
+      refresh();
     },
     [],
   );

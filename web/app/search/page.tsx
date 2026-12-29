@@ -85,22 +85,32 @@ export default function SearchPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1400px] mx-auto px-6 pt-24 pb-12 space-y-8">
+      <div className="space-y-1">
+        <h1 className="text-3xl font-bold text-white tracking-tight">Browse</h1>
+        <p className="text-sm text-white/30">Search anime by name, genre, or season</p>
+      </div>
+
       <div className="flex flex-col sm:flex-row gap-3">
-        <input
-          type="text"
-          placeholder="Search anime..."
-          value={query}
-          onChange={(e) => handleQuery(e.target.value)}
-          className="flex-1 bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 transition-colors"
-          autoFocus
-        />
+        <div className="relative flex-1">
+          <svg className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input
+            type="text"
+            placeholder="Search anime..."
+            value={query}
+            onChange={(e) => handleQuery(e.target.value)}
+            className="w-full bg-white/[0.04] border border-white/[0.06] rounded-xl pl-11 pr-4 py-3.5 text-white placeholder-white/20 focus:outline-none focus:border-purple-500/40 focus:bg-white/[0.06] transition-all text-sm"
+            autoFocus
+          />
+        </div>
         <select
           value={genre}
           onChange={(e) => handleGenre(e.target.value)}
-          className="bg-white/5 border border-white/10 rounded-lg px-3 py-2.5 text-gray-300 focus:outline-none focus:border-purple-500"
+          className="bg-white/[0.04] border border-white/[0.06] rounded-xl px-4 py-3.5 text-white/60 focus:outline-none focus:border-purple-500/40 cursor-pointer text-sm"
         >
-          <option value="">Any genre</option>
+          <option value="">All Genres</option>
           {GENRES.map((g) => (
             <option key={g} value={g}>{g}</option>
           ))}
@@ -108,23 +118,36 @@ export default function SearchPage() {
         <select
           value={seasons.find((s) => s.season === season && String(s.year) === year)?.label || ""}
           onChange={(e) => handleSeason(e.target.value)}
-          className="bg-white/5 border border-white/10 rounded-lg px-3 py-2.5 text-gray-300 focus:outline-none focus:border-purple-500"
+          className="bg-white/[0.04] border border-white/[0.06] rounded-xl px-4 py-3.5 text-white/60 focus:outline-none focus:border-purple-500/40 cursor-pointer text-sm"
         >
-          <option value="">Any season</option>
+          <option value="">All Seasons</option>
           {seasons.map((s) => (
             <option key={s.label} value={s.label}>{s.label}</option>
           ))}
         </select>
       </div>
 
-      {loading && <p className="text-gray-500 text-sm">Searching...</p>}
+      {loading && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+          {Array.from({ length: 12 }).map((_, i) => (
+            <div key={i} className="aspect-[3/4] skeleton" />
+          ))}
+        </div>
+      )}
       {!loading && results.length === 0 && !query && !genre && !season && (
-        <p className="text-gray-500 text-center py-16">
-          Search for an anime or browse by genre and season.
-        </p>
+        <div className="text-center py-24">
+          <div className="text-white/[0.06] text-7xl mb-4">
+            <svg className="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+          <p className="text-white/20 text-sm">Search for an anime or browse by genre and season</p>
+        </div>
       )}
       {!loading && results.length === 0 && (query || genre || season) && (
-        <p className="text-gray-500 text-center py-16">No results found.</p>
+        <div className="text-center py-24">
+          <p className="text-white/20 text-sm">No results found</p>
+        </div>
       )}
       {results.length > 0 && <CardGrid items={results} />}
     </div>
