@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import type { Library, LibraryShow } from "./types";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import type { Library, LibraryShow, ShowInfo } from "./types";
 
 const KEY = "ani-tv-library";
 const MAX_HISTORY = 500;
@@ -17,7 +17,6 @@ function empty(): Library {
 }
 
 function read(): Library {
-  if (typeof window === "undefined") return empty();
   try {
     const raw = localStorage.getItem(KEY);
     return raw ? { ...empty(), ...JSON.parse(raw) } : empty();
@@ -26,16 +25,48 @@ function read(): Library {
   }
 }
 
-function write(lib: Library) {
-  localStorage.setItem(KEY, JSON.stringify(lib));
+function update(change: (lib: Library) => void) {
+  const lib = read();
+  change(lib);
+  try {
+    localStorage.setItem(KEY, JSON.stringify(lib));
+  } catch {
+    return; // storage full or blocked: playback must keep going
+  }
   window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
+}
+
+function touch(lib: Library, info: ShowInfo): LibraryShow {
+  const show = {
+    watched: [], lastEp: 0, dub: lib.settings.dub, resumeEp: 0, resumeAt: 0, resumeDur: 0,
+    ...(lib.shows[info.id] as LibraryShow | undefined),
+    ...info,
+    updatedAt: Date.now(),
+  };
+  lib.shows[info.id] = show;
+  return show;
+}
+
+export function nextEpisode(lib: Library, id: number): number {
+  const show = lib.shows[id];
+  if (!show || lib.completed.includes(id)) return 1;
+  if (show.resumeEp && !show.watched.includes(show.resumeEp)) return show.resumeEp;
+  const next = show.lastEp + 1;
+  return show.total ? Math.min(next, show.total) : next;
+}
+
+export function resumeFraction(show: LibraryShow | undefined, ep: number): number {
+  if (!show || show.resumeEp !== ep || !show.resumeDur) return 0;
+  return Math.min(1, show.resumeAt / show.resumeDur);
 }
 
 export function useLibrary() {
   const [library, setLibrary] = useState<Library>(empty);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     setLibrary(read());
+    setReady(true);
     const handler = (e: StorageEvent) => {
       if (e.key === KEY || e.key === null) setLibrary(read());
     };
@@ -43,96 +74,50 @@ export function useLibrary() {
     return () => window.removeEventListener("storage", handler);
   }, []);
 
-  const refresh = () => setLibrary(read());
-
-  const markWatched = useCallback(
-    (id: number, title: string, total: number, ep: number) => {
-      const lib = read();
-      const show: LibraryShow = lib.shows[id] || {
-        id, title, total, watched: [], lastEp: 0, updatedAt: 0,
-        dub: lib.settings.dub, cover: "", color: "", resumeEp: 0, resumeAt: 0, resumeDur: 0,
-      };
+  const markWatched = useCallback((info: ShowInfo, ep: number) => {
+    update((lib) => {
+      const show = touch(lib, info);
       if (!show.watched.includes(ep)) show.watched.push(ep);
       show.lastEp = Math.max(show.lastEp, ep);
-      show.updatedAt = Date.now();
-      show.title = title;
-      show.total = total;
-      lib.shows[id] = show;
-
-      lib.history.unshift({ showId: id, title, ep, at: Date.now() });
-      if (lib.history.length > MAX_HISTORY) lib.history.length = MAX_HISTORY;
-
-      if (total > 0 && show.watched.length >= total && !lib.completed.includes(id)) {
-        lib.completed.push(id);
+      lib.history.unshift({ showId: info.id, title: info.title, ep, at: Date.now() });
+      lib.history.length = Math.min(lib.history.length, MAX_HISTORY);
+      if (info.total > 0 && show.watched.length >= info.total && !lib.completed.includes(info.id)) {
+        lib.completed.push(info.id);
       }
+    });
+  }, []);
 
-      write(lib);
-      refresh();
-    },
-    [],
-  );
+  const savePosition = useCallback((info: ShowInfo, ep: number, pos: number, dur: number) => {
+    update((lib) => {
+      Object.assign(touch(lib, info), { resumeEp: ep, resumeAt: pos, resumeDur: dur });
+    });
+  }, []);
 
-  const savePosition = useCallback(
-    (id: number, title: string, total: number, ep: number, pos: number, dur: number) => {
-      const lib = read();
-      const show: LibraryShow = lib.shows[id] || {
-        id, title, total, watched: [], lastEp: 0, updatedAt: 0,
-        dub: lib.settings.dub, cover: "", color: "", resumeEp: 0, resumeAt: 0, resumeDur: 0,
-      };
-      show.resumeEp = ep;
-      show.resumeAt = pos;
-      show.resumeDur = dur;
-      show.updatedAt = Date.now();
-      show.title = title;
-      show.total = total;
-      lib.shows[id] = show;
-      write(lib);
-      refresh();
-    },
-    [],
-  );
-
-  const toggleWatchLater = useCallback(
-    (id: number, title: string, cover: string, color: string) => {
-      const lib = read();
-      const idx = lib.watchLater.indexOf(id);
+  const toggleWatchLater = useCallback((info: ShowInfo) => {
+    update((lib) => {
+      const idx = lib.watchLater.indexOf(info.id);
       if (idx >= 0) {
         lib.watchLater.splice(idx, 1);
       } else {
-        lib.watchLater.push(id);
-        if (!lib.shows[id]) {
-          lib.shows[id] = {
-            id, title, total: 0, watched: [], lastEp: 0,
-            updatedAt: Date.now(), dub: lib.settings.dub,
-            cover, color, resumeEp: 0, resumeAt: 0, resumeDur: 0,
-          };
-        }
+        lib.watchLater.push(info.id);
+        touch(lib, info);
       }
-      write(lib);
-      refresh();
-    },
-    [],
-  );
+    });
+  }, []);
 
-  const continueWatching = useCallback((): LibraryShow[] => {
-    return Object.values(library.shows)
-      .filter((s) => !library.completed.includes(s.id) && s.lastEp > 0)
-      .sort((a, b) => b.updatedAt - a.updatedAt);
-  }, [library]);
+  const setDub = useCallback((dub: boolean) => {
+    update((lib) => {
+      lib.settings.dub = dub;
+    });
+  }, []);
 
-  const nextEp = useCallback(
-    (id: number): number => {
-      const show = library.shows[id];
-      if (!show) return 1;
-      return show.lastEp + 1;
-    },
+  const watching = useMemo(
+    () =>
+      Object.values(library.shows)
+        .filter((s) => !library.completed.includes(s.id) && (s.lastEp > 0 || s.resumeEp > 0))
+        .sort((a, b) => b.updatedAt - a.updatedAt),
     [library],
   );
 
-  const isInWatchLater = useCallback(
-    (id: number): boolean => library.watchLater.includes(id),
-    [library],
-  );
-
-  return { library, markWatched, savePosition, toggleWatchLater, continueWatching, nextEp, isInWatchLater };
+  return { library, ready, watching, markWatched, savePosition, toggleWatchLater, setDub };
 }

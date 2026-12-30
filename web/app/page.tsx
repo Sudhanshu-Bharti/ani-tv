@@ -1,156 +1,177 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { Media } from "./lib/types";
-import { useLibrary } from "./lib/use-library";
-import { CardGrid } from "./components/card-grid";
+import { episodesOf, getJSON, infoOf, scoreOf, synopsisOf, titleOf } from "./lib/media";
+import { recentSeasons } from "./lib/seasons";
+import { nextEpisode, resumeFraction, useLibrary } from "./lib/use-library";
+import { MediaPoster, PosterGhosts } from "./components/poster";
+import { Antennas, DubKnob } from "./components/tv";
+
+const CHANNELS = 8;
 
 export default function Home() {
   const [trending, setTrending] = useState<Media[]>([]);
-  const { continueWatching, nextEp, library } = useLibrary();
+  const [popular, setPopular] = useState<Media[]>([]);
+  const [failed, setFailed] = useState(false);
+  const { library, watching } = useLibrary();
+  const [season] = recentSeasons(1);
 
-  useEffect(() => {
-    fetch("/api/trending")
-      .then((r) => r.json())
-      .then(setTrending)
-      .catch(() => {});
+  const load = useCallback(() => {
+    setFailed(false);
+    getJSON<Media[]>("/api/trending").then(setTrending).catch(() => setFailed(true));
   }, []);
 
-  const cw = continueWatching();
-  const hero = trending[0];
+  useEffect(load, [load]);
+  useEffect(() => {
+    getJSON<Media[]>(`/api/search?season=${season.season}&year=${season.year}`).then(setPopular).catch(() => {});
+  }, [season.season, season.year]);
 
   return (
-    <div>
-      {/* Hero */}
-      {hero ? (
-        <section className="relative h-[560px] w-full overflow-hidden">
-          <img
-            src={hero.bannerImage || hero.coverImage.extraLarge || hero.coverImage.large}
-            alt=""
-            className="absolute inset-0 w-full h-full object-cover scale-105"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#06050a] via-[#06050a]/60 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#06050a] via-transparent to-[#06050a]/40" />
-          <div className="absolute bottom-0 left-0 right-0 h-32 bg-gradient-to-t from-[#06050a] to-transparent" />
+    <div className="pb-24">
+      <Television shows={trending.filter((m) => m.bannerImage).slice(0, CHANNELS)} failed={failed} onRetry={load} />
 
-          <div className="relative h-full max-w-[1400px] mx-auto px-6 flex items-end pb-16">
-            <div className="max-w-xl space-y-5 animate-in">
-              <div className="flex items-center gap-3 text-xs font-medium tracking-wide uppercase">
-                <span className="bg-purple-500/90 text-white px-3 py-1 rounded-md backdrop-blur-sm">
-                  #1 Trending
-                </span>
-                {hero.averageScore && (
-                  <span className="text-yellow-400/90 flex items-center gap-1">
-                    <span>★</span> {(hero.averageScore / 10).toFixed(1)}
+      {watching.length > 0 && (
+        <section className="wrap mt-20">
+          <h2 className="mb-6 text-[32px]">Pick up where you stopped</h2>
+          <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+            {watching.slice(0, 6).map((show) => {
+              const ep = nextEpisode(library, show.id);
+              const done = resumeFraction(show, ep);
+              return (
+                <Link key={show.id} href={`/watch/${show.id}/${ep}`} className="flex items-center gap-4 rounded-2xl p-2 hover:bg-wash">
+                  <span className="h-24 w-[68px] shrink-0 overflow-hidden rounded-xl bg-wash">
+                    {show.cover && <img src={show.cover} alt="" className="h-full w-full object-cover" />}
                   </span>
-                )}
-                {hero.format && (
-                  <span className="text-white/30">{hero.format}</span>
-                )}
-                {hero.episodes > 0 && (
-                  <span className="text-white/30">{hero.episodes} EP</span>
-                )}
-              </div>
-
-              <h1 className="text-5xl font-black text-white leading-[1.1] tracking-tight">
-                {(hero.title.english || hero.title.romaji).toUpperCase()}
-              </h1>
-
-              <p className="text-white/50 text-sm leading-relaxed line-clamp-2 max-w-md">
-                {hero.description?.replace(/<[^>]*>/g, "").slice(0, 180)}
-              </p>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                {hero.genres?.slice(0, 4).map((g) => (
-                  <span key={g} className="text-[11px] text-white/35 border border-white/[0.08] px-2.5 py-1 rounded-md">
-                    {g}
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 text-[17px] leading-snug font-bold">{show.title}</span>
+                    <span className="mt-1 block text-[15px] text-soft">Episode {ep}</span>
+                    {done > 0 && (
+                      <span className="mt-2.5 block h-1.5 overflow-hidden rounded-full bg-line">
+                        <span className="block h-full rounded-full bg-disc" style={{ width: `${done * 100}%` }} />
+                      </span>
+                    )}
                   </span>
-                ))}
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <Link
-                  href={`/watch/${hero.id}/1`}
-                  className="group bg-white text-black px-7 py-3 rounded-xl font-bold text-sm transition-all hover:bg-white/90 hover:shadow-2xl hover:shadow-white/10 flex items-center gap-2"
-                >
-                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M8 5v14l11-7z" />
-                  </svg>
-                  Watch Now
                 </Link>
-                <Link
-                  href={`/show/${hero.id}`}
-                  className="bg-white/[0.08] hover:bg-white/[0.12] text-white px-6 py-3 rounded-xl font-medium text-sm transition-all backdrop-blur-sm border border-white/[0.06]"
-                >
-                  Details
-                </Link>
-              </div>
-            </div>
+              );
+            })}
           </div>
         </section>
-      ) : (
-        <div className="h-[560px] skeleton" />
       )}
 
-      {/* Content */}
-      <div className="max-w-[1400px] mx-auto px-6 space-y-12 pb-16 -mt-4 relative z-10">
-        {/* Continue Watching */}
-        {cw.length > 0 && (
-          <section className="animate-in">
-            <div className="flex items-center justify-between mb-5">
-              <div className="flex items-center gap-3">
-                <div className="w-1 h-5 rounded-full bg-emerald-500" />
-                <h2 className="text-lg font-bold text-white tracking-tight">Continue Watching</h2>
-                <span className="text-xs text-white/20 bg-white/[0.04] px-2 py-0.5 rounded-md">{cw.length}</span>
+      {!failed && (
+        <section className="wrap mt-20">
+          <h2 className="mb-6 text-[32px]">Trending now</h2>
+          <div className="posters">
+            {trending.length ? trending.slice(0, 12).map((m) => <MediaPoster key={m.id} media={m} />) : <PosterGhosts count={12} />}
+          </div>
+        </section>
+      )}
+
+      {popular.length > 0 && (
+        <section className="wrap mt-20">
+          <div className="mb-4 flex items-baseline justify-between gap-6">
+            <h2 className="text-[32px]">Popular in {season.label.toLowerCase()}</h2>
+            <Link href={`/search?season=${season.season}&year=${season.year}`} className="shrink-0 text-[17px] underline underline-offset-4">
+              See all
+            </Link>
+          </div>
+          <div className="shelf">
+            {popular.map((m) => <MediaPoster key={m.id} media={m} />)}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Television({ shows, failed, onRetry }: { shows: Media[]; failed: boolean; onRetry: () => void }) {
+  const [channel, setChannel] = useState(0);
+  const { library, toggleWatchLater, setDub } = useLibrary();
+  const show = shows[channel];
+  const turn = (by: number) => setChannel((c) => (c + by + shows.length) % shows.length);
+
+  const ep = show ? nextEpisode(library, show.id) : 1;
+  const saved = show ? library.watchLater.includes(show.id) : false;
+  const score = show ? scoreOf(show) : "";
+
+  return (
+    <section className="wrap" aria-label="Trending shows, by channel">
+      <Antennas />
+      <div className="cabinet grid gap-4 lg:h-[clamp(410px,36vw,500px)] lg:grid-cols-[minmax(0,1fr)_148px]">
+        <div className="glass aspect-[16/10] sm:aspect-[2.3/1] lg:aspect-auto">
+          {show ? (
+            <Link href={`/show/${show.id}`} aria-label={titleOf(show.title)} className="block h-full">
+              <img src={show.bannerImage} alt="" className="h-full w-full object-cover" />
+              <span key={show.id} className="snow snow-out" />
+            </Link>
+          ) : (
+            <>
+              <div className="snow" />
+              {failed && (
+                <div className="absolute inset-0 grid place-content-center justify-items-center gap-5 bg-(--set)/85 p-6 text-center">
+                  <p className="text-xl font-bold">No signal. The trending list didn&rsquo;t load.</p>
+                  <button onClick={onRetry} className="btn !bg-(--on-set) !text-(--set)">Try again</button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="flex items-start justify-around gap-6 py-2 lg:flex-col lg:items-center lg:justify-start lg:py-4">
+          <div className="grid justify-items-center gap-2">
+            <button
+              onClick={() => turn(1)}
+              disabled={!show}
+              aria-label="Next channel"
+              className="knob"
+              style={{ "--turn": `${channel * (360 / CHANNELS)}deg` } as React.CSSProperties}
+            />
+            <div className="flex items-center gap-1 text-[14px]">
+              <button onClick={() => turn(-1)} disabled={!show} aria-label="Previous channel" className="grid h-8 w-8 place-items-center rounded-full text-lg hover:bg-wash">‹</button>
+              <span className="min-w-20 text-center font-bold" aria-live="polite">Channel {channel + 1}</span>
+              <button onClick={() => turn(1)} disabled={!show} aria-label="Next channel" className="grid h-8 w-8 place-items-center rounded-full text-lg hover:bg-wash">›</button>
+            </div>
+          </div>
+          <DubKnob dub={library.settings.dub} onChange={setDub} />
+          <div className="grille hidden min-h-8 w-24 flex-1 lg:block" aria-hidden />
+        </div>
+      </div>
+      <div className="mx-auto flex w-[82%] justify-between" aria-hidden>
+        <span className="h-3 w-16 rounded-b-xl border-2 border-t-0 border-ink" />
+        <span className="h-3 w-16 rounded-b-xl border-2 border-t-0 border-ink" />
+      </div>
+
+      <div className="mt-8 grid min-h-[168px] items-start gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,1fr)_auto]">
+        {show ? (
+          <>
+            <div>
+              <h1 className="line-clamp-2 pb-1 text-[clamp(34px,4.4vw,56px)] leading-[1.08]">{titleOf(show.title)}</h1>
+              <p className="mt-3 line-clamp-2 max-w-[68ch] text-[17px] leading-relaxed text-soft">{synopsisOf(show)}</p>
+            </div>
+            <div className="grid gap-4 lg:justify-items-end lg:pt-2">
+              <div className="flex flex-wrap gap-3">
+                <Link href={`/watch/${show.id}/${ep}`} className="btn">Play episode {ep}</Link>
+                <button onClick={() => toggleWatchLater(infoOf(show))} aria-pressed={saved} className="btn btn-line">
+                  {saved ? "In my list" : "Add to my list"}
+                </button>
               </div>
+              <p className="flex gap-5 text-[16px] text-soft">
+                <span>{episodesOf(show)}</span>
+                {score && <span aria-label={`Rated ${score} out of 10`}>★ {score}</span>}
+              </p>
             </div>
-            <div className="scroll-row">
-              {cw.map((show) => (
-                <Link
-                  key={show.id}
-                  href={`/watch/${show.id}/${nextEp(show.id)}`}
-                  className="group relative block w-[280px] overflow-hidden rounded-xl bg-[#12101a] transition-all duration-300 hover:translate-y-[-2px] hover:shadow-lg hover:shadow-emerald-500/5"
-                >
-                  <div className="flex gap-3 p-3">
-                    <div className="w-[72px] h-[96px] rounded-lg overflow-hidden shrink-0 relative">
-                      {show.cover ? (
-                        <img src={show.cover} alt={show.title} className="w-full h-full object-cover" loading="lazy" />
-                      ) : (
-                        <div className="w-full h-full" style={{ background: show.color || "#1a1a2e" }} />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
-                      <div>
-                        <p className="text-sm font-semibold text-white/90 line-clamp-2 leading-snug">{show.title}</p>
-                        <p className="text-[11px] text-white/30 mt-1">Episode {nextEp(show.id)}</p>
-                      </div>
-                      {show.resumeDur > 0 && (
-                        <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-emerald-500/80"
-                            style={{ width: `${Math.min(100, (show.resumeAt / show.resumeDur) * 100)}%` }}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </Link>
-              ))}
+          </>
+        ) : (
+          !failed && (
+            <div aria-hidden>
+              <div className="h-12 w-72 rounded-full bg-wash" />
+              <div className="mt-5 h-5 w-full max-w-xl rounded-full bg-wash" />
             </div>
-          </section>
-        )}
-
-        {/* Trending carousel */}
-        {trending.length > 1 && (
-          <CardGrid items={trending.slice(1)} title="Trending Now" ranked scroll />
-        )}
-
-        {/* Trending grid for more */}
-        {trending.length > 8 && (
-          <CardGrid items={trending.slice(8)} title="Popular This Season" />
+          )
         )}
       </div>
-    </div>
+    </section>
   );
 }

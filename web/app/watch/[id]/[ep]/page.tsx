@@ -1,191 +1,162 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
-import type { Media } from "../../../lib/types";
+import type { Media, ScraperEpisode } from "../../../lib/types";
+import { getJSON, infoOf, titleOf } from "../../../lib/media";
 import { useLibrary } from "../../../lib/use-library";
 import { Player } from "../../../components/player";
-import { EpisodeList } from "../../../components/episode-list";
+import { Episodes } from "../../../components/episodes";
+import { Antennas } from "../../../components/tv";
 
 interface StreamData {
-  token: string;
   url: string;
   subs?: string;
-  audio?: string;
 }
+
+const MAX_RETRIES = 3;
 
 export default function WatchPage() {
   const params = useParams();
-  const router = useRouter();
-  const searchParams = useSearchParams();
   const id = Number(params.id);
   const ep = Number(params.ep);
-  const { library, savePosition, markWatched } = useLibrary();
+  const { library, ready, savePosition, markWatched, setDub } = useLibrary();
+  const { dub, quality } = library.settings;
   const [media, setMedia] = useState<Media | null>(null);
+  const [scraped, setScraped] = useState<ScraperEpisode[] | null>(null);
   const [stream, setStream] = useState<StreamData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const markedRef = useRef(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const retries = useRef(0);
-  const dub = searchParams.get("dub") === "true" || library.settings.dub;
-
-  const loadStream = useCallback(
-    async (show: Media) => {
-      const q = show.title.romaji || show.title.english;
-      try {
-        const r = await fetch(
-          `/api/stream?q=${encodeURIComponent(q)}&id=${id}&ep=${ep}&quality=best&dub=${dub}`,
-        );
-        if (!r.ok) throw new Error(await r.text());
-        const data: StreamData = await r.json();
-        setStream(data);
-        setError("");
-      } catch (e: unknown) {
-        setError(e instanceof Error ? e.message : "Failed to load stream");
-      }
-      setLoading(false);
-    },
-    [id, ep, dub],
-  );
+  const marked = useRef(false);
 
   useEffect(() => {
-    setLoading(true);
-    setStream(null);
-    markedRef.current = false;
-    retries.current = 0;
-    fetch(`/api/show/${id}`)
-      .then((r) => r.json())
-      .then((data: Media) => {
-        setMedia(data);
-        loadStream(data);
+    let stale = false;
+    setScraped(null);
+    getJSON<Media>(`/api/show/${id}`)
+      .then((m) => {
+        if (stale) return;
+        setMedia(m);
+        getJSON<ScraperEpisode[]>(`/api/episodes?q=${encodeURIComponent(m.title.romaji || m.title.english)}&id=${id}`)
+          .catch(() => [])
+          .then((eps) => !stale && setScraped(eps || []));
       })
-      .catch(() => {
-        setError("Failed to load show data");
-        setLoading(false);
-      });
-  }, [id, ep, loadStream]);
+      .catch(() => !stale && setFailed(true));
+    return () => {
+      stale = true;
+    };
+  }, [id]);
 
-  const title = media ? media.title.english || media.title.romaji : "";
-  const total = media?.episodes || 0;
-  const resumeAt = library.shows[id]?.resumeEp === ep ? library.shows[id]?.resumeAt : 0;
+  useEffect(() => {
+    retries.current = 0;
+    marked.current = false;
+  }, [id, ep, dub]);
+
+  useEffect(() => {
+    if (!ready || media?.id !== id) return;
+    let stale = false;
+    setStream(null);
+    setFailed(false);
+    const q = new URLSearchParams({ q: media.title.romaji || media.title.english, id: `${id}`, ep: `${ep}`, quality, dub: `${dub}` });
+    getJSON<StreamData>(`/api/proxy/stream?${q}`)
+      .then((s) => !stale && setStream(s))
+      .catch(() => !stale && setFailed(true));
+    return () => {
+      stale = true;
+    };
+  }, [ready, media, id, ep, dub, quality, attempt]);
 
   const handleProgress = useCallback(
-    (pos: number, dur: number) => {
-      if (!title) return;
-      savePosition(id, title, total, ep, pos, dur);
-    },
-    [id, title, total, ep, savePosition],
+    (pos: number, dur: number) => media && savePosition(infoOf(media), ep, pos, dur),
+    [media, ep, savePosition],
   );
-
   const handleEnded = useCallback(() => {
-    if (!markedRef.current) {
-      markedRef.current = true;
-      markWatched(id, title, total, ep);
+    if (marked.current || !media) return;
+    marked.current = true;
+    markWatched(infoOf(media), ep);
+  }, [media, ep, markWatched]);
+  const handleError = useCallback((retryable: boolean) => {
+    if (retryable && retries.current < MAX_RETRIES) {
+      retries.current++;
+      setAttempt((n) => n + 1);
+    } else {
+      setStream(null);
+      setFailed(true);
     }
-  }, [id, title, total, ep, markWatched]);
+  }, []);
 
-  const handleError = useCallback(
-    (retryable: boolean) => {
-      if (retryable && media && retries.current < 3) {
-        retries.current++;
-        loadStream(media);
-      } else {
-        setError(retryable ? "Stream failed after retries" : "Playback error");
-      }
-    },
-    [media, loadStream],
-  );
+  const retry = () => {
+    if (!media) return window.location.reload();
+    retries.current = 0;
+    setAttempt((n) => n + 1);
+  };
 
-  if (loading) {
-    return (
-      <div className="pt-16 max-w-[1400px] mx-auto">
-        <div className="aspect-video skeleton" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex flex-col items-center justify-center py-32 gap-5 pt-32">
-        <div className="w-14 h-14 rounded-2xl bg-red-500/10 flex items-center justify-center border border-red-500/10">
-          <span className="text-red-400/70 text-xl">!</span>
-        </div>
-        <p className="text-white/30 text-sm max-w-md text-center">{error}</p>
-        <button
-          onClick={() => media && loadStream(media)}
-          className="bg-white/[0.06] hover:bg-white/[0.1] text-white/70 px-5 py-2.5 rounded-xl text-sm font-medium transition-all border border-white/[0.06]"
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
+  const saved = library.shows[id];
+  const last = media?.nextAiringEpisode ? media.nextAiringEpisode.episode - 1 : media?.episodes || Infinity;
+  const epTitle = scraped?.find((e) => e.number === ep)?.title;
 
   return (
-    <div className="pt-16">
-      <div className="max-w-[1400px] mx-auto">
-        <div className="flex flex-col lg:flex-row gap-0">
-          {/* Player area */}
-          <div className="flex-1 min-w-0">
-            {stream && (
+    <div className="pb-24">
+      <div className="mx-auto px-3 sm:px-6" style={{ maxWidth: "max(640px, min(1280px, calc((100svh - 270px) * 1.7778)))" }}>
+        <Antennas />
+        <div className="cabinet max-sm:rounded-[28px] max-sm:p-2">
+          <div className="glass aspect-video max-sm:rounded-[20px]">
+            {stream ? (
               <Player
                 src={stream.url}
                 subtitles={stream.subs}
-                audio={stream.audio}
-                startAt={resumeAt}
+                startAt={saved?.resumeEp === ep ? saved.resumeAt : 0}
                 onProgress={handleProgress}
                 onEnded={handleEnded}
                 onError={handleError}
               />
-            )}
-
-            <div className="px-6 py-5 space-y-3">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h1 className="text-lg font-bold text-white tracking-tight">{title}</h1>
-                  <p className="text-xs text-white/30 mt-1 font-medium">
-                    Episode {ep}{total > 0 ? ` of ${total}` : ""}
-                  </p>
-                </div>
-                <div className="flex gap-2 shrink-0">
-                  {ep > 1 && (
-                    <Link
-                      href={`/watch/${id}/${ep - 1}${dub ? "?dub=true" : ""}`}
-                      className="text-xs text-white/40 hover:text-white/70 px-3 py-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.06] transition-all border border-white/[0.04] font-medium"
-                    >
-                      Prev
-                    </Link>
+            ) : (
+              <>
+                <div className="snow" />
+                <div className="absolute inset-0 grid place-content-center justify-items-center gap-5 bg-(--set)/65 p-6 text-center" role="status">
+                  {failed ? (
+                    <>
+                      <p className="max-w-[34ch] text-[clamp(17px,2.4vw,24px)] font-bold">
+                        No signal for episode {ep}{dub ? " in English" : ""}
+                      </p>
+                      <div className="flex flex-wrap justify-center gap-3">
+                        <button onClick={retry} className="btn !bg-(--on-set) !text-(--set)">Try again</button>
+                        {dub && <button onClick={() => setDub(false)} className="btn btn-line !text-(--on-set)">Watch with subtitles</button>}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-[clamp(17px,2.4vw,24px)] font-bold">Tuning in to episode {ep}</p>
                   )}
-                  <Link
-                    href={`/watch/${id}/${ep + 1}${dub ? "?dub=true" : ""}`}
-                    className="text-xs text-white px-4 py-2 rounded-lg bg-purple-500/80 hover:bg-purple-500 transition-all font-semibold"
-                  >
-                    Next
-                  </Link>
                 </div>
-              </div>
-
-              <Link
-                href={`/show/${id}`}
-                className="inline-block text-xs text-white/25 hover:text-white/40 transition-colors font-medium"
-              >
-                Show details
-              </Link>
-            </div>
-          </div>
-
-          {/* Sidebar */}
-          <div className="lg:w-80 shrink-0 border-l border-white/[0.04] bg-[#08070d]">
-            <div className="p-4">
-              <h2 className="text-xs font-semibold text-white/30 mb-3 uppercase tracking-widest">Episodes</h2>
-              {media && (
-                <EpisodeList showId={id} episodes={total} media={media} />
-              )}
-            </div>
+              </>
+            )}
           </div>
         </div>
       </div>
+
+      <div className="wrap mt-8 flex flex-wrap items-start justify-between gap-x-12 gap-y-6">
+        <div className="min-w-0 max-w-[46ch]">
+          <h1 className="text-[clamp(26px,3vw,38px)] leading-[1.15]">{epTitle || `Episode ${ep}`}</h1>
+          {media && (
+            <p className="mt-2 text-[17px]">
+              Episode {ep} of <Link href={`/show/${id}`} className="font-bold underline underline-offset-4">{titleOf(media.title)}</Link>
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button onClick={() => setDub(!dub)} className="btn btn-line">{dub ? "Switch to sub" : "Switch to dub"}</button>
+          {ep > 1 && <Link href={`/watch/${id}/${ep - 1}`} className="btn btn-line">Previous</Link>}
+          {ep < last && <Link href={`/watch/${id}/${ep + 1}`} className="btn">Next episode</Link>}
+        </div>
+      </div>
+
+      {media && (
+        <section className="wrap mt-16">
+          <h2 className="mb-6 text-[28px]">Episodes</h2>
+          <Episodes key={id} media={media} scraped={scraped} current={ep} />
+        </section>
+      )}
     </div>
   );
 }

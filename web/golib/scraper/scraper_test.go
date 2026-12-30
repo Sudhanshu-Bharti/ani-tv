@@ -100,3 +100,43 @@ func TestProxyHandler_domain_check(t *testing.T) {
 		t.Fatal("expected domain not allowed error")
 	}
 }
+
+func TestProxyHandler_separateAudio(t *testing.T) {
+	mux := http.NewServeMux()
+	upstream := httptest.NewServer(mux)
+	defer upstream.Close()
+	cdn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("segment")) }))
+	defer cdn.Close()
+	mux.HandleFunc("/audio.m3u8", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("#EXTM3U\n#EXTINF:4,\n" + cdn.URL + "/a1.ts\n"))
+	})
+
+	store := NewStore()
+	token := Register(store, Stream{URL: upstream.URL + "/video.m3u8", Audio: upstream.URL + "/audio.m3u8", HLS: true})
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		ProxyHandler(store, w, httptest.NewRequest(http.MethodGet, "/", nil), token, path)
+		return w
+	}
+
+	master := get("master.m3u8").Body.String()
+	if !strings.Contains(master, `AUDIO="audio"`) || !strings.Contains(master, "/api/proxy/"+token+"/audio") {
+		t.Fatalf("master playlist does not carry the audio track:\n%s", master)
+	}
+	lines := strings.Split(strings.TrimSpace(get("audio").Body.String()), "\n")
+	seg := strings.TrimPrefix(lines[len(lines)-1], "/api/proxy/"+token+"/")
+	if w := get(seg); w.Code != 200 || w.Body.String() != "segment" {
+		t.Fatalf("segment on a host the playlist named: got %d %q", w.Code, w.Body.String())
+	}
+}
+
+func TestToVTT(t *testing.T) {
+	got := toVTT("\ufeff1\n00:00:05,172 --> 00:00:07,374\nWell, 1,000 years ago\n")
+	want := "WEBVTT\n\n1\n00:00:05.172 --> 00:00:07.374\nWell, 1,000 years ago\n"
+	if got != want {
+		t.Fatalf("got %q", got)
+	}
+	if vtt := "WEBVTT\n\n00:05.000 --> 00:06.000\nHi\n"; toVTT(vtt) != vtt {
+		t.Fatal("WebVTT must pass through unchanged")
+	}
+}

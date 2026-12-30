@@ -6,7 +6,6 @@ import Hls from "hls.js";
 interface PlayerProps {
   src: string;
   subtitles?: string;
-  audio?: string;
   startAt?: number;
   onProgress: (pos: number, dur: number) => void;
   onEnded: () => void;
@@ -18,6 +17,11 @@ export function Player({ src, subtitles, startAt, onProgress, onEnded, onError }
   const hlsRef = useRef<Hls | null>(null);
   const lastReport = useRef(0);
   const sought = useRef(false);
+  // Read through refs: both change while playing, and neither may restart the stream.
+  const startRef = useRef(startAt);
+  startRef.current = startAt;
+  const errorRef = useRef(onError);
+  errorRef.current = onError;
 
   const handleTimeUpdate = useCallback(() => {
     const v = videoRef.current;
@@ -37,7 +41,8 @@ export function Player({ src, subtitles, startAt, onProgress, onEnded, onError }
     if (!video) return;
 
     sought.current = false;
-    lastReport.current = 0;
+    lastReport.current = Date.now();
+    const start = startRef.current;
 
     if (Hls.isSupported()) {
       const hls = new Hls({ enableWorker: true });
@@ -46,8 +51,8 @@ export function Player({ src, subtitles, startAt, onProgress, onEnded, onError }
       hls.attachMedia(video);
 
       hls.on(Hls.Events.FRAG_LOADED, () => {
-        if (!sought.current && startAt && startAt > 5) {
-          video.currentTime = startAt - 5;
+        if (!sought.current && start && start > 5) {
+          video.currentTime = start - 5;
           sought.current = true;
         }
       });
@@ -58,11 +63,7 @@ export function Player({ src, subtitles, startAt, onProgress, onEnded, onError }
 
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (data.fatal) {
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            onError(true);
-          } else {
-            onError(false);
-          }
+          errorRef.current(data.type === Hls.ErrorTypes.NETWORK_ERROR);
         }
       });
 
@@ -73,15 +74,15 @@ export function Player({ src, subtitles, startAt, onProgress, onEnded, onError }
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = src;
       const onMeta = () => {
-        if (startAt && startAt > 5) {
-          video.currentTime = startAt - 5;
+        if (start && start > 5) {
+          video.currentTime = start - 5;
         }
         video.play().catch(() => {});
       };
       video.addEventListener("loadedmetadata", onMeta);
       return () => video.removeEventListener("loadedmetadata", onMeta);
     }
-  }, [src, startAt, onError]);
+  }, [src]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -97,16 +98,19 @@ export function Player({ src, subtitles, startAt, onProgress, onEnded, onError }
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       const v = videoRef.current;
-      if (!v) return;
+      if (!v || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target instanceof Element && e.target.closest("a, button, input, select")) return;
       switch (e.key) {
         case " ":
           e.preventDefault();
           v.paused ? v.play() : v.pause();
           break;
         case "ArrowLeft":
+          e.preventDefault();
           v.currentTime = Math.max(0, v.currentTime - 10);
           break;
         case "ArrowRight":
+          e.preventDefault();
           v.currentTime = Math.min(v.duration || 0, v.currentTime + 10);
           break;
         case "f":
@@ -119,17 +123,8 @@ export function Player({ src, subtitles, startAt, onProgress, onEnded, onError }
   }, []);
 
   return (
-    <div className="relative bg-black rounded-lg overflow-hidden">
-      <video
-        ref={videoRef}
-        controls
-        className="w-full aspect-video"
-        playsInline
-      >
-        {subtitles && (
-          <track kind="subtitles" src={subtitles} srcLang="en" label="English" default />
-        )}
-      </video>
-    </div>
+    <video ref={videoRef} controls playsInline className="absolute inset-0 h-full w-full bg-black">
+      {subtitles && <track kind="subtitles" src={subtitles} srcLang="en" label="English" default />}
+    </video>
   );
 }

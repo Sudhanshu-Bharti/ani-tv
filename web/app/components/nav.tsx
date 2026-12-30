@@ -1,60 +1,66 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { skyAt, type Sky } from "../lib/sky";
+
+const LINKS = [
+  { href: "/", label: "Home" },
+  { href: "/search", label: "Browse" },
+  { href: "/list", label: "My list" },
+];
 
 export function Nav() {
   const path = usePathname();
-  const isHome = path === "/";
+  const watching = path.startsWith("/watch/");
+  const [clock, setClock] = useState<Sky>("day");
+  const [picked, setPicked] = useState<Sky | null>(null);
+  const sky = picked ?? clock;
+  const night = sky === "late" || sky === "deep";
 
-  const links = [
-    { href: "/", label: "Home" },
-    { href: "/search", label: "Browse" },
-    { href: "/list", label: "My List" },
-  ];
+  useEffect(() => {
+    const tick = () => setClock(skyAt(new Date().getHours()));
+    tick();
+    const timer = setInterval(tick, 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.sky = watching ? "deep" : (picked ?? skyAt(new Date().getHours()));
+  }, [watching, picked, clock]);
 
   return (
-    <nav
-      className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-300 ${
-        isHome ? "bg-transparent" : "bg-[#06050a]/80 backdrop-blur-xl border-b border-white/[0.04]"
-      }`}
-    >
-      <div className="max-w-[1400px] mx-auto px-6 h-16 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-violet-600 flex items-center justify-center shadow-lg shadow-purple-500/20">
-            <span className="text-white text-xs font-black">AT</span>
-          </div>
-          <span className="text-lg font-bold tracking-tight text-white">
-            ani-tv
-          </span>
-        </Link>
-        <div className="flex items-center gap-1">
-          {links.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              className={`px-4 py-2 rounded-lg text-sm transition-all duration-200 ${
-                path === l.href
-                  ? "text-white font-semibold"
-                  : "text-white/50 hover:text-white/80"
-              }`}
-            >
-              {l.label}
-              {path === l.href && (
-                <span className="block h-0.5 mt-0.5 rounded-full bg-purple-500" />
-              )}
-            </Link>
-          ))}
+    <header className="wrap flex h-20 items-center gap-6 sm:gap-8">
+      <Link href="/" className="mr-auto flex items-center gap-2.5 text-[22px] font-bold tracking-tight">
+        <svg viewBox="0 0 32 32" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
+          <path d="M10 3l6 7 6-7" />
+          <rect x="3" y="10.5" width="26" height="18" rx="6" />
+        </svg>
+        ani-tv
+      </Link>
+      <nav className="flex items-center gap-5 text-[17px] sm:gap-8">
+        {LINKS.map((l) => (
           <Link
-            href="/search"
-            className="ml-2 p-2 rounded-lg text-white/40 hover:text-white/70 hover:bg-white/5 transition-all"
+            key={l.href}
+            href={l.href}
+            aria-current={path === l.href ? "page" : undefined}
+            className={`py-2 decoration-2 underline-offset-[6px] hover:underline aria-[current=page]:font-bold aria-[current=page]:underline ${l.href === "/" ? "max-sm:hidden" : ""}`}
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
+            {l.label}
           </Link>
-        </div>
-      </div>
-    </nav>
+        ))}
+      </nav>
+      {!watching && (
+        <button
+          onClick={() => setPicked(night ? "day" : "deep")}
+          aria-label={night ? "Switch to day" : "Switch to night"}
+          title={night ? "Switch to day" : "Switch to night"}
+          className="grid h-11 w-11 place-items-center rounded-full hover:bg-wash"
+        >
+          <span className="h-7 w-7 rounded-full bg-disc" />
+        </button>
+      )}
+    </header>
   );
 }

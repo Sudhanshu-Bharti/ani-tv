@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useRef, useCallback, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type { Media } from "../lib/types";
-import { CardGrid } from "../components/card-grid";
+import { recentSeasons } from "../lib/seasons";
+import { MediaPoster, PosterGhosts } from "../components/poster";
 
 const GENRES = [
   "Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy",
@@ -10,146 +12,112 @@ const GENRES = [
   "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural",
 ];
 
-function recentSeasons(): { label: string; season: string; year: number }[] {
-  const seasons = ["WINTER", "SPRING", "SUMMER", "FALL"];
-  const now = new Date();
-  const month = now.getMonth();
-  let idx = month < 3 ? 0 : month < 6 ? 1 : month < 9 ? 2 : 3;
-  let year = now.getFullYear();
-  const out: { label: string; season: string; year: number }[] = [];
-  for (let i = 0; i < 8; i++) {
-    out.push({ label: `${seasons[idx]} ${year}`, season: seasons[idx], year });
-    idx--;
-    if (idx < 0) {
-      idx = 3;
-      year--;
-    }
-  }
-  return out;
+export default function SearchPage() {
+  return (
+    <Suspense>
+      <Browse />
+    </Suspense>
+  );
 }
 
-export default function SearchPage() {
-  const [query, setQuery] = useState("");
-  const [genre, setGenre] = useState("");
-  const [season, setSeason] = useState("");
-  const [year, setYear] = useState("");
-  const [results, setResults] = useState<Media[]>([]);
-  const [loading, setLoading] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(null);
+function Browse() {
+  const params = useSearchParams();
   const seasons = recentSeasons();
+  const [query, setQuery] = useState(params.get("q") || "");
+  const [genre, setGenre] = useState(params.get("genre") || "");
+  const [when, setWhen] = useState(params.get("season") ? `${params.get("season")} ${params.get("year")}` : "");
+  const [results, setResults] = useState<Media[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-  const doSearch = useCallback(
-    (q: string, g: string, s: string, y: string) => {
-      if (!q && !g && !s) {
-        setResults([]);
-        return;
-      }
-      setLoading(true);
-      const params = new URLSearchParams();
-      if (q) params.set("q", q);
-      if (g) params.set("genre", g);
-      if (s) params.set("season", s);
-      if (y) params.set("year", y);
-      fetch(`/api/search?${params}`)
-        .then((r) => r.json())
-        .then(setResults)
-        .catch(() => setResults([]))
-        .finally(() => setLoading(false));
-    },
-    [],
-  );
+  const q = query.trim();
+  const search = new URLSearchParams();
+  if (q) search.set("q", q);
+  if (genre) search.set("genre", genre);
+  if (when) {
+    const [season, year] = when.split(" ");
+    search.set("season", season);
+    search.set("year", year);
+  }
+  const qs = search.toString();
 
-  const scheduleSearch = useCallback(
-    (q: string, g: string, s: string, y: string) => {
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => doSearch(q, g, s, y), 400);
-    },
-    [doSearch],
-  );
+  useEffect(() => {
+    const abort = new AbortController();
+    const timer = setTimeout(() => {
+      window.history.replaceState(null, "", qs ? `/search?${qs}` : "/search");
+      setResults(null);
+      setFailed(false);
+      fetch(`/api/search?${qs}`, { signal: abort.signal })
+        .then((r) => {
+          if (!r.ok) throw new Error(`${r.status}`);
+          return r.json();
+        })
+        .then((ms) => setResults(ms || []))
+        .catch(() => !abort.signal.aborted && setFailed(true));
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [qs, attempt]);
 
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-
-  const handleQuery = (v: string) => {
-    setQuery(v);
-    scheduleSearch(v, genre, season, year);
-  };
-  const handleGenre = (v: string) => {
-    setGenre(v);
-    doSearch(query, v, season, year);
-  };
-  const handleSeason = (v: string) => {
-    const entry = seasons.find((s) => s.label === v);
-    setSeason(entry?.season || "");
-    setYear(entry ? String(entry.year) : "");
-    doSearch(query, genre, entry?.season || "", entry ? String(entry.year) : "");
+  const clear = () => {
+    setQuery("");
+    setGenre("");
+    setWhen("");
   };
 
   return (
-    <div className="max-w-[1400px] mx-auto px-6 pt-24 pb-12 space-y-8">
-      <div className="space-y-1">
-        <h1 className="text-3xl font-bold text-white tracking-tight">Browse</h1>
-        <p className="text-sm text-white/30">Search anime by name, genre, or season</p>
+    <div className="wrap pt-6 pb-24">
+      <h1 className="sr-only">Browse anime</h1>
+      <label className="flex h-[72px] items-center gap-4 rounded-full border-2 border-ink px-6 focus-within:outline-3 focus-within:outline-offset-3 focus-within:outline-ink sm:h-20 sm:px-8">
+        <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
+          <circle cx="10.5" cy="10.5" r="7" />
+          <path d="m16 16 5 5" />
+        </svg>
+        <span className="sr-only">Search by title</span>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search by title"
+          className="h-full min-w-0 flex-1 bg-transparent text-[20px] font-bold placeholder:font-medium placeholder:text-soft focus-visible:outline-none sm:text-[26px]"
+        />
+      </label>
+
+      <div className="-mx-5 mt-6 flex gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label="Genre">
+        {GENRES.map((g) => (
+          <button key={g} className="chip" aria-pressed={genre === g} onClick={() => setGenre(genre === g ? "" : g)}>
+            {g}
+          </button>
+        ))}
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <svg className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-          <input
-            type="text"
-            placeholder="Search anime..."
-            value={query}
-            onChange={(e) => handleQuery(e.target.value)}
-            className="w-full bg-white/[0.04] border border-white/[0.06] rounded-xl pl-11 pr-4 py-3.5 text-white placeholder-white/20 focus:outline-none focus:border-purple-500/40 focus:bg-white/[0.06] transition-all text-sm"
-            autoFocus
-          />
-        </div>
-        <select
-          value={genre}
-          onChange={(e) => handleGenre(e.target.value)}
-          className="bg-white/[0.04] border border-white/[0.06] rounded-xl px-4 py-3.5 text-white/60 focus:outline-none focus:border-purple-500/40 cursor-pointer text-sm"
-        >
-          <option value="">All Genres</option>
-          {GENRES.map((g) => (
-            <option key={g} value={g}>{g}</option>
-          ))}
-        </select>
-        <select
-          value={seasons.find((s) => s.season === season && String(s.year) === year)?.label || ""}
-          onChange={(e) => handleSeason(e.target.value)}
-          className="bg-white/[0.04] border border-white/[0.06] rounded-xl px-4 py-3.5 text-white/60 focus:outline-none focus:border-purple-500/40 cursor-pointer text-sm"
-        >
-          <option value="">All Seasons</option>
+      <div className="mt-12 mb-6 flex flex-wrap items-center justify-between gap-4">
+        <h2 className="text-[32px]">{q ? `Results for “${q}”` : genre ? `Popular ${genre.toLowerCase()}` : "Most popular"}</h2>
+        <select aria-label="Season" value={when} onChange={(e) => setWhen(e.target.value)} className="chip pr-3 [&>option]:bg-sky">
+          <option value="">Any season</option>
           {seasons.map((s) => (
-            <option key={s.label} value={s.label}>{s.label}</option>
+            <option key={s.label} value={`${s.season} ${s.year}`}>{s.label}</option>
           ))}
         </select>
       </div>
 
-      {loading && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-          {Array.from({ length: 12 }).map((_, i) => (
-            <div key={i} className="aspect-[3/4] skeleton" />
-          ))}
+      {failed ? (
+        <div className="py-16">
+          <p className="text-[20px]">The search didn&rsquo;t load. Check your connection and try again.</p>
+          <button onClick={() => setAttempt((n) => n + 1)} className="btn mt-6">Try again</button>
+        </div>
+      ) : results?.length === 0 ? (
+        <div className="py-16">
+          <p className="text-[20px]">Nothing matches that. Try the Japanese title, or drop a filter.</p>
+          <button onClick={clear} className="btn mt-6">Clear search</button>
+        </div>
+      ) : (
+        <div className="posters">
+          {results ? results.map((m) => <MediaPoster key={m.id} media={m} />) : <PosterGhosts count={12} />}
         </div>
       )}
-      {!loading && results.length === 0 && !query && !genre && !season && (
-        <div className="text-center py-24">
-          <div className="text-white/[0.06] text-7xl mb-4">
-            <svg className="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-          </div>
-          <p className="text-white/20 text-sm">Search for an anime or browse by genre and season</p>
-        </div>
-      )}
-      {!loading && results.length === 0 && (query || genre || season) && (
-        <div className="text-center py-24">
-          <p className="text-white/20 text-sm">No results found</p>
-        </div>
-      )}
-      {results.length > 0 && <CardGrid items={results} />}
     </div>
   );
 }

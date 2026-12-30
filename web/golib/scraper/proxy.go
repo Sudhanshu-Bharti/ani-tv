@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -85,14 +86,21 @@ func ProxyHandler(s *Store, w http.ResponseWriter, r *http.Request, token, path 
 	stream := e.stream
 
 	switch {
-	case path == "master.m3u8":
-		proxyPlaylist(w, r, s, stream, token)
+	case path == "master.m3u8" && stream.Audio != "":
+		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+		fmt.Fprintf(w, `#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="audio",DEFAULT=YES,AUTOSELECT=YES,URI="/api/proxy/%[1]s/audio"
+#EXT-X-STREAM-INF:BANDWIDTH=5000000,AUDIO="audio"
+/api/proxy/%[1]s/video
+`, token)
+	case path == "master.m3u8", path == "video":
+		proxyPlaylist(w, r, s, stream, token, stream.URL)
 	case strings.HasPrefix(path, "seg/"):
 		proxySegment(w, r, s, stream, token, path[4:])
 	case path == "subs":
-		proxyDirect(w, r, stream, stream.Sub)
+		proxySubs(w, r, stream)
 	case path == "audio":
-		proxyDirect(w, r, stream, stream.Audio)
+		proxyPlaylist(w, r, s, stream, token, stream.Audio)
 	default:
 		http.Error(w, "not found", 404)
 	}
@@ -121,64 +129,46 @@ func (s *Store) addDomains(token string, hosts []string) {
 	s.entries[token] = e
 }
 
-func proxyPlaylist(w http.ResponseWriter, r *http.Request, s *Store, stream Stream, token string) {
-	body, err := fetchWithHeaders(r.Context(), stream.URL, stream.Referer, stream.Origin)
+func proxyPlaylist(w http.ResponseWriter, r *http.Request, s *Store, stream Stream, token, target string) {
+	if target == "" {
+		http.Error(w, "not available", 404)
+		return
+	}
+	body, err := fetchWithHeaders(r.Context(), target, stream.Referer, stream.Origin)
 	if err != nil {
 		http.Error(w, err.Error(), 502)
 		return
 	}
-
-	lines := strings.Split(string(body), "\n")
-	var out []string
-	var newDomains []string
-	for i, line := range lines {
-		line = strings.TrimRight(line, "\r")
-		if strings.HasPrefix(line, "#EXT-X-STREAM-INF:") || strings.HasPrefix(line, "#EXT-X-I-FRAME-STREAM-INF:") {
-			line = rewriteURIs(line, token, stream.URL)
-			out = append(out, line)
-			continue
-		}
-		if strings.HasPrefix(line, "#EXT-X-MEDIA:") {
-			line = rewriteURIs(line, token, stream.URL)
-			out = append(out, line)
-			continue
-		}
-		if strings.HasPrefix(line, "#EXT-X-MAP:") {
-			line = rewriteURIs(line, token, stream.URL)
-			out = append(out, line)
-			continue
-		}
-		if strings.HasPrefix(line, "#EXT-X-KEY:") {
-			line = rewriteURIs(line, token, stream.URL)
-			out = append(out, line)
-			continue
-		}
-		if line != "" && !strings.HasPrefix(line, "#") && i > 0 {
-			absURL := resolveURL(line, stream.URL)
-			if parsed, e := url.Parse(absURL); e == nil && parsed.Host != "" {
-				newDomains = append(newDomains, parsed.Host)
-			}
-			encoded := base64.URLEncoding.EncodeToString([]byte(absURL))
-			line = fmt.Sprintf("/api/proxy/%s/seg/%s", token, encoded)
-		}
-		out = append(out, line)
-	}
-
-	s.addDomains(token, newDomains)
-
-	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	fmt.Fprint(w, strings.Join(out, "\n"))
+	writePlaylist(w, s, token, string(body), target)
 }
 
-func rewriteURIs(line, token, baseURL string) string {
-	re := uriRe
-	return re.ReplaceAllStringFunc(line, func(match string) string {
-		inner := match[5 : len(match)-1] // strip URI="..."
-		absURL := resolveURL(inner, baseURL)
-		encoded := base64.URLEncoding.EncodeToString([]byte(absURL))
-		return fmt.Sprintf(`URI="/api/proxy/%s/seg/%s"`, token, encoded)
-	})
+// writePlaylist points every URL in the playlist back at the proxy and allows the hosts it names.
+func writePlaylist(w http.ResponseWriter, s *Store, token, body, baseURL string) {
+	var hosts []string
+	proxied := func(u string) string {
+		absURL := resolveURL(u, baseURL)
+		if parsed, err := url.Parse(absURL); err == nil && parsed.Host != "" {
+			hosts = append(hosts, parsed.Host)
+		}
+		return fmt.Sprintf("/api/proxy/%s/seg/%s", token, base64.URLEncoding.EncodeToString([]byte(absURL)))
+	}
+
+	lines := strings.Split(body, "\n")
+	for i, line := range lines {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "#") {
+			line = uriRe.ReplaceAllStringFunc(line, func(m string) string {
+				return `URI="` + proxied(m[5:len(m)-1]) + `"`
+			})
+		} else if line != "" {
+			line = proxied(line)
+		}
+		lines[i] = line
+	}
+	s.addDomains(token, hosts)
+
+	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+	fmt.Fprint(w, strings.Join(lines, "\n"))
 }
 
 func resolveURL(u, baseURL string) string {
@@ -234,52 +224,39 @@ func proxySegment(w http.ResponseWriter, r *http.Request, s *Store, stream Strea
 
 	ct := "application/octet-stream"
 	if strings.HasSuffix(target, ".m3u8") || strings.Contains(target, ".m3u8?") {
-		rewritten := rewriteSubPlaylist(string(body), target, token)
-		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		fmt.Fprint(w, rewritten)
+		writePlaylist(w, s, token, string(body), target)
 		return
 	}
 	if strings.HasSuffix(target, ".vtt") || strings.HasSuffix(target, ".srt") {
 		ct = "text/vtt"
 	}
 	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Write(body)
 }
 
-func rewriteSubPlaylist(body, baseURL, token string) string {
-	lines := strings.Split(body, "\n")
-	var out []string
-	for _, line := range lines {
-		line = strings.TrimRight(line, "\r")
-		if strings.HasPrefix(line, "#EXT-X-KEY:") || strings.HasPrefix(line, "#EXT-X-MAP:") {
-			line = rewriteURIs(line, token, baseURL)
-			out = append(out, line)
-			continue
-		}
-		if line != "" && !strings.HasPrefix(line, "#") {
-			absURL := resolveURL(line, baseURL)
-			encoded := base64.URLEncoding.EncodeToString([]byte(absURL))
-			line = fmt.Sprintf("/api/proxy/%s/seg/%s", token, encoded)
-		}
-		out = append(out, line)
-	}
-	return strings.Join(out, "\n")
-}
-
-func proxyDirect(w http.ResponseWriter, r *http.Request, stream Stream, target string) {
-	if target == "" {
+func proxySubs(w http.ResponseWriter, r *http.Request, stream Stream) {
+	if stream.Sub == "" {
 		http.Error(w, "not available", 404)
 		return
 	}
-	body, err := fetchWithHeaders(r.Context(), target, stream.Referer, stream.Origin)
+	body, err := fetchWithHeaders(r.Context(), stream.Sub, stream.Referer, stream.Origin)
 	if err != nil {
 		http.Error(w, err.Error(), 502)
 		return
 	}
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Write(body)
+	w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
+	fmt.Fprint(w, toVTT(string(body)))
+}
+
+var srtTimeRe = regexp.MustCompile(`(\d\d:\d\d:\d\d),(\d{3})`)
+
+// toVTT converts SRT, which browsers cannot show, and leaves WebVTT alone.
+func toVTT(sub string) string {
+	sub = strings.TrimPrefix(sub, "\ufeff")
+	if strings.HasPrefix(sub, "WEBVTT") {
+		return sub
+	}
+	return "WEBVTT\n\n" + srtTimeRe.ReplaceAllString(sub, "$1.$2")
 }
 
 func fetchWithHeaders(ctx context.Context, target, referer, origin string) ([]byte, error) {

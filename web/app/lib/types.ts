@@ -25,16 +25,25 @@ export interface Media {
   };
 }
 
-export interface LibraryShow {
+export interface ScraperEpisode {
+  number: number;
+  title: string;
+  image: string;
+}
+
+export interface ShowInfo {
   id: number;
   title: string;
   total: number;
+  cover: string;
+  color: string;
+}
+
+export interface LibraryShow extends ShowInfo {
   watched: number[];
   lastEp: number;
   updatedAt: number;
   dub: boolean;
-  cover: string;
-  color: string;
   resumeEp: number;
   resumeAt: number;
   resumeDur: number;
