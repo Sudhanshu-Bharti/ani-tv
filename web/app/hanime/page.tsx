@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getJSON } from "./lib";
+import { useHanimeHistory } from "./use-history";
 import { TabTitle } from "../components/tab-title";
 import { HanimePoster, PosterGhosts } from "./poster";
 import { Icon } from "../components/typicon";
@@ -14,6 +15,7 @@ export default function HanimePage() {
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const { watching } = useHanimeHistory();
 
   useEffect(() => {
     getJSON<HanimeItem[]>("/api/hanime/catalog?page=0")
@@ -62,6 +64,17 @@ export default function HanimePage() {
               </span>
             </div>
           </Link>
+        </section>
+      )}
+
+      {watching.length > 0 && (
+        <section className="wrap mt-16">
+          <h2 className="mb-8">Continue watching</h2>
+          <div className="posters">
+            {watching.map((e) => (
+              <HanimePoster key={e.slug} item={{ slug: e.slug, name: e.title, cover_url: e.cover }} progress={e.duration > 0 ? e.position / e.duration : 0} />
+            ))}
+          </div>
         </section>
       )}
 

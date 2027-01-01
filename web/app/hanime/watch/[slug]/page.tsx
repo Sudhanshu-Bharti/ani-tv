@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { getJSON } from "../../lib";
+import { useHanimeHistory } from "../../use-history";
 import { TabTitle } from "../../../components/tab-title";
 import { Player } from "../../../components/player";
 import { Icon } from "../../../components/typicon";
@@ -37,6 +38,8 @@ export default function HanimeWatch() {
   const [streamError, setStreamError] = useState(false);
   const [autoplay, setAutoplay] = useState(true);
   const at = useRef(0);
+  const dur = useRef(0);
+  const { history, saveProgress } = useHanimeHistory();
 
   useEffect(() => {
     getJSON<VideoMeta>(`/api/hanime/video/${slug}`)
@@ -59,7 +62,22 @@ export default function HanimeWatch() {
   const previous = video?.prev_slug ? `/hanime/watch/${video.prev_slug}` : undefined;
   const nextTitle = video?.next_slug?.replace(/-/g, " ") ?? "";
 
-  const handleProgress = useCallback((pos: number, _dur: number) => { at.current = pos; }, []);
+  const saved = history[slug];
+  const startAt = saved && saved.duration > 0 && saved.position / saved.duration < 0.9 ? saved.position : 0;
+
+  const handleProgress = useCallback((pos: number, d: number) => {
+    at.current = pos;
+    dur.current = d;
+  }, []);
+
+  useEffect(() => {
+    const iv = setInterval(() => {
+      if (at.current > 0 && dur.current > 0 && video) {
+        saveProgress(slug, video.title, video.poster_url, at.current, dur.current);
+      }
+    }, 5000);
+    return () => clearInterval(iv);
+  }, [slug, video, saveProgress]);
 
   const retry = () => {
     setStreamLoading(true);
@@ -81,7 +99,7 @@ export default function HanimeWatch() {
             quality=""
             qualities={[]}
             onQuality={() => {}}
-            startAt={0}
+            startAt={startAt}
             title={title}
             previous={previous}
             next={next}
