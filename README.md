@@ -194,6 +194,25 @@ traffic is to AniList for show info and to the sites ani-cli streams from.
 
 If `library.json` gets damaged, ani-tv saves it as `library.json.bad` and starts fresh.
 
+## In your browser
+
+The same shows, in a web app you run yourself, for your computer and any phone on the same
+Wi-Fi. It isn't part of the installer yet: you need this repository, [Node.js](https://nodejs.org)
+20.11 or newer and [Go](https://go.dev/dl).
+
+```sh
+node web/start.mjs
+```
+
+The first run builds it, which takes a few minutes. After that it opens in seconds and prints
+the address for your phone, where your browser's *Add to Home Screen* gives it an icon. Anyone
+on the same network can open that address while it runs. Windows may ask whether to let Node.js
+through the firewall; your phone needs that on private networks.
+
+Your list stays in each browser. To have the same one everywhere, open **My list** and link
+[AniList](https://anilist.co): it keeps your shows and the episode you're on, though not the
+minute. Episodes only ever move forward there, as with the terminal app.
+
 ## Contributing
 
 Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md)
@@ -202,6 +221,13 @@ for how to build, test and cut a release.
 ## License and disclaimer
 
 MIT, see [LICENSE](LICENSE).
+
+The web app uses two components from [OpenSourceUI](https://opensourceui.in), in
+`web/app/components/opensourceui/`. They are © Bidyut Kundu, free for personal and
+non-commercial use with credit, and not covered by the MIT license. Its icons, in
+`web/app/components/typicon.tsx`, are from [Typicons](https://github.com/stephenhutchings/typicons.font) by
+Stephen Hutchings, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), with
+the arrows moved slightly.
 
 ani-tv doesn't host, store or distribute any video. It's an interface over ani-cli,
 which finds streams on third-party sites; whether watching them is legal depends on
