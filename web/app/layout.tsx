@@ -29,14 +29,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Nav />
         <Sync />
         <main className="grow">{children}</main>
-        <footer className="wrap mt-24 flex flex-wrap justify-between gap-x-12 gap-y-3 border-t-2 border-line py-8 text-[15px] text-soft">
+        {/* <footer className="wrap mt-24 flex flex-wrap justify-between gap-x-12 gap-y-3 border-t-2 border-line py-8 text-[15px] text-soft">
           <p className="max-w-[62ch]">
             ani-tv hosts no video. Show details and covers come from <a href="https://anilist.co" className="py-3 underline underline-offset-4">AniList</a> and belong to their owners.
           </p>
           <p>
             Light switch and pen marks by <a href="https://opensourceui.in" className="py-3 underline underline-offset-4">OpenSourceUI</a>
           </p>
-        </footer>
+        </footer> */}
       </body>
     </html>
   );
