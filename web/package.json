@@ -8,7 +8,6 @@
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.0.0",
-    "got-scraping": "^4.2.2",
     "hls.js": "^1.6.0",
     "media-chrome": "^4.19.5",
     "next": "^16.5.0",

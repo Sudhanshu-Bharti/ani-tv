@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
-
-const CACHE_DIR = join(process.cwd(), ".next", "hanime-cache");
-try { mkdirSync(CACHE_DIR, { recursive: true }); } catch {}
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const CATALOG_TTL = 3600_000;
 const STREAM_TTL = 600_000;
 const WORKER_URL = "https://hanime-signer.shubham01legend.workers.dev";
+
+const cache = new Map<string, { data: any; ts: number }>();
 
 async function extractStreamUrl(slug: string): Promise<string | null> {
   try {
@@ -41,11 +38,11 @@ async function getStreamUrl(slug: string): Promise<string | null> {
 }
 
 function readCache(key: string): any {
-  try { return JSON.parse(readFileSync(join(CACHE_DIR, `${key}.json`), "utf8")); }
-  catch { return null; }
+  const entry = cache.get(key);
+  return entry?.data ?? null;
 }
 function writeCache(key: string, data: any) {
-  try { writeFileSync(join(CACHE_DIR, `${key}.json`), JSON.stringify(data)); } catch {}
+  cache.set(key, { data, ts: Date.now() });
 }
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
