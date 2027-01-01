@@ -28,10 +28,11 @@ interface PlayerProps {
   /** Empty while an episode is being found: the controls stay up, so sub/dub and fullscreen do too. */
   src?: string;
   subtitles?: string;
-  dub: boolean;
+  /** Left out when there is no sub or dub to pick from. */
+  dub?: boolean;
   quality?: string;
-  qualities: string[];
-  onQuality: (quality: string) => void;
+  qualities?: string[];
+  onQuality?: (quality: string) => void;
   /** The second to start this stream from. */
   startAt: number;
   title: string;
@@ -42,7 +43,7 @@ interface PlayerProps {
   autoplay: boolean;
   onProgress: (pos: number, dur: number) => void;
   /** Close enough to the end to count as watched. */
-  onWatched: () => void;
+  onWatched?: () => void;
   onError: () => void;
   /** Covers the picture while there is none. */
   children?: ReactNode;
@@ -58,7 +59,7 @@ const PATIENCE = {
   },
 };
 
-export function Player({ src, subtitles, dub, quality, qualities, onQuality, startAt, title, previous, next, nextTitle, autoplay, onProgress, onWatched, onError, children }: PlayerProps) {
+export function Player({ src, subtitles, dub, quality, qualities = [], onQuality = () => {}, startAt, title, previous, next, nextTitle, autoplay, onProgress, onWatched, onError, children }: PlayerProps) {
   const [controller, setController] = useState<ComponentRef<typeof MediaController> | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const waking = useRef(false);
@@ -86,7 +87,7 @@ export function Player({ src, subtitles, dub, quality, qualities, onQuality, sta
       onProgress(v.currentTime, v.duration);
     }
     if (v.currentTime / v.duration > 0.9) {
-      onWatched();
+      onWatched?.();
     }
   }, [onProgress, onWatched]);
 
@@ -183,7 +184,7 @@ export function Player({ src, subtitles, dub, quality, qualities, onQuality, sta
         playsInline
         tabIndex={-1}
         onEnded={() => {
-          onWatched();
+          onWatched?.();
           setEnded(src);
         }}
         onSeeking={() => setEnded(undefined)}
@@ -210,7 +211,7 @@ export function Player({ src, subtitles, dub, quality, qualities, onQuality, sta
         {quality && qualities.length > 1 && (
           <Picker label="Quality" options={qualities.map((q) => ({ value: q, label: `${q}p` }))} value={quality} onChange={onQuality} container={full ? controller : undefined} />
         )}
-        <AudioChoice />
+        {dub !== undefined && <AudioChoice />}
       </div>
 
       <MediaLoadingIndicator slot="centered-chrome" {...{ noautohide: "" }} className="absolute" />
@@ -265,6 +266,19 @@ function UpNext({ href, title, autoplay, onCancel }: { href: string; title: stri
         <button onClick={onCancel} className="btn btn-line">{autoplay ? "Cancel" : "Close"}</button>
       </div>
     </div>
+  );
+}
+
+/** Snow with a spinner, while a stream is being found. */
+export function Tuning({ label }: { label: string }) {
+  return (
+    <>
+      <div className="snow" />
+      <div className="player-panel" role="status">
+        <span className="h-12 w-12 animate-spin rounded-full border-4 border-white/25 border-t-white" aria-hidden />
+        <span className="sr-only">{label}</span>
+      </div>
+    </>
   );
 }
 

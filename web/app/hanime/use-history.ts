@@ -30,7 +30,7 @@ function snapshot(): HanimeHistory {
     const raw = localStorage.getItem(KEY);
     if (raw !== snap.raw) snap = { raw, obj: read() };
   } catch {
-    return {};
+    return EMPTY; // storage blocked; React needs the same object each time
   }
   return snap.obj;
 }
@@ -56,6 +56,8 @@ function save(change: (h: HanimeHistory) => void) {
 
 const EMPTY: HanimeHistory = {};
 
+export const unfinished = (e?: HanimeEntry) => !!e && e.duration > 0 && e.position / e.duration < 0.9;
+
 export function useHanimeHistory() {
   const history = useSyncExternalStore(subscribe, snapshot, () => EMPTY);
 
@@ -68,10 +70,12 @@ export function useHanimeHistory() {
     [],
   );
 
+  const forget = useCallback((slug: string) => save((h) => void delete h[slug]), []);
+
   const watching = Object.values(history)
-    .filter((e) => e.duration > 0 && e.position / e.duration < 0.9)
+    .filter(unfinished)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 20);
 
-  return { history, watching, saveProgress };
+  return { history, watching, saveProgress, forget };
 }

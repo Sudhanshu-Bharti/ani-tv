@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Meter } from "../components/ui";
 import type { HanimeItem } from "./types";
 
 export function HanimePoster({ item, progress }: { item: HanimeItem; progress?: number }) {
@@ -7,11 +8,7 @@ export function HanimePoster({ item, progress }: { item: HanimeItem; progress?: 
       <span className="case">
         <span className="case-box">
           <img src={item.cover_url} alt="" loading="lazy" />
-          {progress != null && progress > 0 && (
-            <span className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
-              <span className="block h-full bg-accent" style={{ width: `${Math.round(progress * 100)}%` }} />
-            </span>
-          )}
+          {!!progress && <Meter value={progress} className="absolute inset-x-2.5 bottom-2.5" />}
         </span>
       </span>
       <h3 className="mt-4 line-clamp-2 text-[17px] leading-snug font-bold group-hover:underline group-hover:decoration-2 group-hover:underline-offset-4">

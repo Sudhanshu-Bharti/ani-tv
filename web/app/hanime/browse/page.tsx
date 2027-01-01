@@ -40,7 +40,7 @@ function Browse() {
           .catch(() => !stale && setResults([]));
       } else {
         window.history.replaceState(null, "", "/hanime/browse");
-        getJSON<HanimeItem[]>("/api/hanime/catalog")
+        getJSON<HanimeItem[]>("/api/hanime/search")
           .then((ms) => !stale && setResults(ms))
           .catch(() => !stale && setResults([]));
       }
