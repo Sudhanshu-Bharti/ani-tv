@@ -2,10 +2,12 @@ package scraper
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSearch(t *testing.T) {
@@ -41,63 +43,24 @@ func TestEpisodes(t *testing.T) {
 	}
 }
 
-func TestProxyStore(t *testing.T) {
-	store := NewStore()
-	stream := Stream{
-		URL:     "https://example.com/video/master.m3u8",
-		Referer: "https://player.example.com/",
-		Origin:  "https://player.example.com",
-		HLS:     true,
-	}
-	token := Register(store, stream)
-	if token == "" {
-		t.Fatal("expected token")
+func TestToken(t *testing.T) {
+	want := Stream{URL: "https://a.top/v.m3u8", Referer: "https://p.top/", Origin: "https://p.top", Audio: "https://a.top/a.m3u8", Sub: "https://s.top/en.vtt"}
+	token := Token(want)
+	g, ok := open(token)
+	if !ok || g != (grant{want.URL, want.Referer, want.Origin, want.Audio, want.Sub, g.Expires}) {
+		t.Fatalf("token lost something: %v %+v", ok, g)
 	}
 
-	got, ok := store.Get(token)
-	if !ok {
-		t.Fatal("expected to find stream")
-	}
-	if got.URL != stream.URL {
-		t.Fatalf("URL mismatch: %q vs %q", got.URL, stream.URL)
-	}
-
-	_, ok = store.Get("invalid")
-	if ok {
-		t.Fatal("expected invalid token to fail")
-	}
-}
-
-func TestProxyHandler_expired(t *testing.T) {
-	store := NewStore()
-	w := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodGet, "/api/proxy/invalid/master.m3u8", nil)
-	ProxyHandler(store, w, r, "invalid", "master.m3u8")
-	if w.Code != http.StatusGone {
-		t.Fatalf("expected 410, got %d", w.Code)
-	}
-}
-
-func TestProxyHandler_domain_check(t *testing.T) {
-	store := NewStore()
-	stream := Stream{
-		URL:     "https://allowed.example.com/video.m3u8",
-		Referer: "https://player.example.com/",
-		Origin:  "https://player.example.com",
-		HLS:     true,
-	}
-	token := Register(store, stream)
-
-	// Try to proxy a segment from a disallowed domain
-	encoded := "aHR0cHM6Ly9ldmlsLmNvbS9zdGVhbC50cw==" // base64 of "https://evil.com/steal.ts"
-	w := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodGet, "/", nil)
-	ProxyHandler(store, w, r, token, "seg/"+encoded)
-	if w.Code != http.StatusForbidden {
-		t.Fatalf("expected 403, got %d", w.Code)
-	}
-	if !strings.Contains(w.Body.String(), "domain not allowed") {
-		t.Fatal("expected domain not allowed error")
+	changed := []byte(token)
+	changed[len(changed)/2] ^= 1
+	forged := base64.RawURLEncoding.EncodeToString([]byte(`{"u":"http://169.254.169.254/","e":99999999999}`))
+	old := grant{URL: want.URL, Expires: time.Now().Add(-time.Second).Unix()}.seal()
+	for name, bad := range map[string]string{"empty": "", "changed": string(changed), "forged": forged, "expired": old} {
+		w := httptest.NewRecorder()
+		ProxyHandler(w, httptest.NewRequest(http.MethodGet, "/", nil), bad, "seg")
+		if w.Code != http.StatusGone {
+			t.Errorf("%s token: got %d, want 410", name, w.Code)
+		}
 	}
 }
 
@@ -111,11 +74,10 @@ func TestProxyHandler_separateAudio(t *testing.T) {
 		w.Write([]byte("#EXTM3U\n#EXTINF:4,\n" + cdn.URL + "/a1.ts\n"))
 	})
 
-	store := NewStore()
-	token := Register(store, Stream{URL: upstream.URL + "/video.m3u8", Audio: upstream.URL + "/audio.m3u8", HLS: true})
+	token := Token(Stream{URL: upstream.URL + "/video.m3u8", Audio: upstream.URL + "/audio.m3u8", HLS: true})
 	get := func(path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		ProxyHandler(store, w, httptest.NewRequest(http.MethodGet, "/", nil), token, path)
+		ProxyHandler(w, httptest.NewRequest(http.MethodGet, "/", nil), token, path)
 		return w
 	}
 
@@ -124,9 +86,27 @@ func TestProxyHandler_separateAudio(t *testing.T) {
 		t.Fatalf("master playlist does not carry the audio track:\n%s", master)
 	}
 	lines := strings.Split(strings.TrimSpace(get("audio").Body.String()), "\n")
-	seg := strings.TrimPrefix(lines[len(lines)-1], "/api/proxy/"+token+"/")
-	if w := get(seg); w.Code != 200 || w.Body.String() != "segment" {
+	token = strings.Split(lines[len(lines)-1], "/")[3]
+	if w := get("seg"); w.Code != 200 || w.Body.String() != "segment" {
 		t.Fatalf("segment on a host the playlist named: got %d %q", w.Code, w.Body.String())
+	}
+}
+
+func TestProxyHandler_slowServer(t *testing.T) {
+	stop := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.(http.Flusher).Flush() // headers arrive, the video doesn't
+		<-stop
+	}))
+	defer upstream.Close()
+	defer close(stop)
+	defer func(d time.Duration) { httpClient.Timeout = d }(httpClient.Timeout)
+	httpClient.Timeout = 50 * time.Millisecond
+
+	w := httptest.NewRecorder()
+	ProxyHandler(w, httptest.NewRequest(http.MethodGet, "/", nil), Token(Stream{URL: upstream.URL + "/1.ts"}), "seg")
+	if w.Code != http.StatusGatewayTimeout {
+		t.Fatalf("got %d, want 504", w.Code)
 	}
 }
 

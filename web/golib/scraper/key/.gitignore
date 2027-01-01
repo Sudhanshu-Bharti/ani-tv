@@ -1,0 +1,2 @@
+# the build's secret; this file keeps the folder there for go:embed
+stream

@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"ani-tv-web/golib/scraper"
-	"ani-tv-web/golib/server"
 )
 
 func GET(w http.ResponseWriter, r *http.Request) {
@@ -21,5 +20,5 @@ func GET(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid proxy path", 400)
 		return
 	}
-	scraper.ProxyHandler(server.ProxyStore(), w, r, token, rest)
+	scraper.ProxyHandler(w, r, token, rest)
 }

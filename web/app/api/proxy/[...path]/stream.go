@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	"ani-tv-web/golib/scraper"
-	"ani-tv-web/golib/server"
 )
 
 type streamResponse struct {
@@ -19,7 +18,7 @@ type streamResponse struct {
 }
 
 // Lives beside the proxy route because next dev runs each route in its own process,
-// and the proxy needs the tokens registered here.
+// and without a build each process seals links with its own key.
 func resolveStream(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
 	idStr := r.URL.Query().Get("id")
@@ -42,8 +41,7 @@ func resolveStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	store := server.ProxyStore()
-	token := scraper.Register(store, stream)
+	token := scraper.Token(stream)
 
 	resp := streamResponse{
 		Token:     token,

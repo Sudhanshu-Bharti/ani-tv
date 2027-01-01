@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef, type React
 import Link from "next/link";
 import { Icon } from "./typicon";
 import { useRouter } from "next/navigation";
-import Hls from "hls.js";
+import Hls, { type LoadPolicy } from "hls.js";
 import {
   MediaAirplayButton,
   MediaCaptionsButton,
@@ -57,12 +57,18 @@ interface PlayerProps {
 const SKIP = { recap: "Skip recap", intro: "Skip intro", outro: "Skip outro" };
 
 // About 7 seconds of retries, then the page moves to another server. The default holds on for half a minute.
-const PATIENCE = {
+const PATIENCE: LoadPolicy = {
   default: {
     maxTimeToFirstByteMs: 10_000,
     maxLoadTimeMs: 60_000,
     timeoutRetry: { maxNumRetry: 1, retryDelayMs: 0, maxRetryDelayMs: 0 },
-    errorRetry: { maxNumRetry: 3, retryDelayMs: 1000, maxRetryDelayMs: 4000 },
+    errorRetry: {
+      maxNumRetry: 3,
+      retryDelayMs: 1000,
+      maxRetryDelayMs: 4000,
+      // 504: the server took 10 seconds over one piece. More than one retry would outlast the video already loaded.
+      shouldRetry: (_, tries, __, response, retry) => retry && !(response?.code === 504 && tries > 0),
+    },
   },
 };
 
