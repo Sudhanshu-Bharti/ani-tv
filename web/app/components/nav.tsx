@@ -21,7 +21,7 @@ const HANIME_LINKS = [
 
 export function Nav() {
   const path = usePathname();
-  const cinema = path.startsWith("/watch/");
+  const cinema = path.startsWith("/watch/") || path.startsWith("/hanime/watch/");
   const isHanime = path.startsWith("/hanime");
   const fresh = useNewEpisodes().length;
   const [lights, setLights] = useState(true);

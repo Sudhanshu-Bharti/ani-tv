@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useParams, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
-import Hls from "hls.js";
 import { getJSON } from "../../lib";
 import { TabTitle } from "../../../components/tab-title";
+import { Player } from "../../../components/player";
+import { Icon } from "../../../components/typicon";
 
 interface VideoMeta {
   slug: string;
@@ -14,6 +15,8 @@ interface VideoMeta {
   description?: string;
   duration?: string;
   next_slug?: string;
+  prev_slug?: string;
+  tags?: string[];
   watch_url: string;
 }
 
@@ -26,48 +29,25 @@ function parseDuration(iso: string): string {
   return (h + min + s).trim();
 }
 
-function HlsPlayer({ src, poster }: { src: string; poster?: string }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  const hlsRef = useRef<Hls | null>(null);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (el.canPlayType("application/vnd.apple.mpegurl")) {
-      el.src = src;
-    } else if (Hls.isSupported()) {
-      const hls = new Hls();
-      hls.loadSource(src);
-      hls.attachMedia(el);
-      hlsRef.current = hls;
-    }
-    return () => { hlsRef.current?.destroy(); hlsRef.current = null; };
-  }, [src]);
-
-  return (
-    <video ref={ref} controls autoPlay playsInline poster={poster}
-      className="w-full aspect-video rounded-[3px] bg-black" />
-  );
-}
-
 export default function HanimeWatch() {
   const { slug } = useParams<{ slug: string }>();
-  const searchParams = useSearchParams();
-  const [streamSrc, setStreamSrc] = useState(searchParams.get("src") ?? "");
+  const [streamSrc, setStreamSrc] = useState("");
   const [video, setVideo] = useState<VideoMeta | null>(null);
-  const [metaLoading, setMetaLoading] = useState(true);
-  const [streamLoading, setStreamLoading] = useState(!searchParams.get("src"));
+  const [streamLoading, setStreamLoading] = useState(true);
   const [streamError, setStreamError] = useState(false);
+  const [autoplay, setAutoplay] = useState(true);
+  const at = useRef(0);
 
   useEffect(() => {
     getJSON<VideoMeta>(`/api/hanime/video/${slug}`)
-      .then(setVideo).catch(() => {}).finally(() => setMetaLoading(false));
+      .then(setVideo).catch(() => {});
   }, [slug]);
 
   useEffect(() => {
-    if (streamSrc) return;
+    setStreamSrc("");
     setStreamLoading(true);
     setStreamError(false);
+    at.current = 0;
     getJSON<{ stream_url: string }>(`/api/hanime/stream/${slug}`)
       .then((d) => { if (d.stream_url) setStreamSrc(d.stream_url); else setStreamError(true); })
       .catch(() => setStreamError(true))
@@ -75,65 +55,92 @@ export default function HanimeWatch() {
   }, [slug]);
 
   const title = video?.title ?? slug.replace(/-/g, " ");
-  const poster = video?.poster_url;
+  const next = video?.next_slug ? `/hanime/watch/${video.next_slug}` : undefined;
+  const previous = video?.prev_slug ? `/hanime/watch/${video.prev_slug}` : undefined;
+  const nextTitle = video?.next_slug?.replace(/-/g, " ") ?? "";
+
+  const handleProgress = useCallback((pos: number, _dur: number) => { at.current = pos; }, []);
+
+  const retry = () => {
+    setStreamLoading(true);
+    setStreamError(false);
+    getJSON<{ stream_url: string }>(`/api/hanime/stream/${slug}`)
+      .then((d) => { if (d.stream_url) setStreamSrc(d.stream_url); else setStreamError(true); })
+      .catch(() => setStreamError(true))
+      .finally(() => setStreamLoading(false));
+  };
 
   return (
     <>
-      <TabTitle name={metaLoading ? undefined : title} />
-      <div className="wrap pt-4 pb-24">
-        <div className="mx-auto max-w-4xl">
-          {streamSrc ? (
-            <HlsPlayer src={streamSrc} poster={poster} />
-          ) : streamLoading ? (
-            <div className="relative w-full aspect-video rounded-[3px] bg-black overflow-hidden">
-              {poster && (
-                <img src={poster} alt={title}
-                  className="absolute inset-0 h-full w-full object-cover opacity-40" />
-              )}
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
-                <div className="h-10 w-10 rounded-full border-3 border-white/30 border-t-white animate-spin" />
-                <p className="text-[15px] text-white/70">Loading stream...</p>
-              </div>
-            </div>
-          ) : streamError ? (
-            <div className="relative w-full aspect-video rounded-[3px] bg-black overflow-hidden">
-              {poster && (
-                <img src={poster} alt={title}
-                  className="absolute inset-0 h-full w-full object-cover opacity-40" />
-              )}
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
-                <p className="text-[15px] text-white/70">Stream unavailable</p>
-                <button type="button" onClick={() => {
-                  setStreamLoading(true); setStreamError(false);
-                  getJSON<{ stream_url: string }>(`/api/hanime/stream/${slug}`)
-                    .then((d) => { if (d.stream_url) setStreamSrc(d.stream_url); else setStreamError(true); })
-                    .catch(() => setStreamError(true))
-                    .finally(() => setStreamLoading(false));
-                }} className="btn text-[14px]">Retry</button>
-              </div>
-            </div>
-          ) : null}
+      <TabTitle name={video ? title : undefined} />
+      <div className="screen sm:px-6 sideways:px-0">
+        <div className="relative isolate aspect-video overflow-hidden bg-black text-[#f4efe8] sm:rounded-md">
+          <Player
+            src={streamSrc || undefined}
+            dub={false}
+            quality=""
+            qualities={[]}
+            onQuality={() => {}}
+            startAt={0}
+            title={title}
+            previous={previous}
+            next={next}
+            nextTitle={nextTitle}
+            autoplay={autoplay}
+            onProgress={handleProgress}
+            onWatched={() => {}}
+            onError={retry}
+          >
+            {!streamSrc && (
+              <>
+                <div className="snow" />
+                <div className="player-panel" role="status">
+                  <p className="player-say">
+                    {streamError ? "No signal" : "Tuning in..."}
+                  </p>
+                  {streamError && (
+                    <button onClick={retry} className="btn">Try again</button>
+                  )}
+                </div>
+              </>
+            )}
+          </Player>
+        </div>
+      </div>
 
-          <h1 className="mt-8 text-[clamp(28px,4vw,48px)] font-title">{title}</h1>
-
-          <div className="mt-3 flex flex-wrap gap-4 text-[17px] text-soft">
-            {video?.duration && <span>{parseDuration(video.duration)}</span>}
-          </div>
-
-          {video?.description && (
-            <p className="mt-6 max-w-[64ch] text-[17px] leading-relaxed text-soft">{video.description}</p>
+      <div className="wrap mt-8 flex flex-wrap items-start justify-between gap-x-12 gap-y-6">
+        <div className="min-w-0 max-w-[720px]">
+          <h1 className="text-[clamp(28px,3.4vw,50px)] break-words">{title}</h1>
+          {video?.duration && (
+            <p className="mt-2 text-[17px] text-soft">{parseDuration(video.duration)}</p>
           )}
-
-          {video?.next_slug && (
-            <div className="mt-10">
-              <h3 className="text-[15px] text-soft mb-3">Next</h3>
-              <Link href={`/hanime/watch/${video.next_slug}`} className="btn">
-                {video.next_slug.replace(/-/g, " ")}
-              </Link>
-            </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button onClick={() => setAutoplay(!autoplay)} aria-pressed={autoplay} className="tag gap-2.5">
+            Autoplay <span className="font-medium">{autoplay ? "on" : "off"}</span>
+          </button>
+          {next && (
+            <Link href={next} className="btn">
+              <Icon name="right" className="-ml-1 h-5 w-5" />
+              Next
+            </Link>
           )}
         </div>
       </div>
+
+      {video?.description && (
+        <div className="wrap mt-8">
+          <p className="max-w-[64ch] text-[17px] leading-relaxed text-soft">{video.description}</p>
+        </div>
+      )}
+
+      {video?.tags && video.tags.length > 0 && (
+        <div className="wrap mt-6 flex flex-wrap gap-2">
+          {video.tags.map((t) => (
+            <Link key={t} href={`/hanime/browse?q=${encodeURIComponent(t)}`} className="tag">{t}</Link>
+          ))}
+        </div>
+      )}
     </>
   );
 }

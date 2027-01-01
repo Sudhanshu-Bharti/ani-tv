@@ -97,7 +97,8 @@ async function scrapeVideo(slug: string): Promise<any | null> {
   const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
   const ld = ldMatch ? JSON.parse(ldMatch[1]) : {};
   const propsMatch = html.match(/props="([^"]*slug[^"]*poster_url[^"]*)"/);
-  let poster = "", storyboard = "", nextSlug = "";
+  let poster = "", storyboard = "", nextSlug = "", prevSlug = "";
+  const tags: string[] = [];
   if (propsMatch) {
     const decoded = propsMatch[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&");
     try {
@@ -106,13 +107,24 @@ async function scrapeVideo(slug: string): Promise<any | null> {
       storyboard = p.storyboard_url?.[1] ?? "";
       const nh = p.next_video_href?.[1] ?? "";
       nextSlug = nh.split("/videos/hentai/")[1] ?? "";
+      const ph = p.prev_video_href?.[1] ?? "";
+      prevSlug = ph.split("/videos/hentai/")[1] ?? "";
+      const rawTags = p.tags_list?.[1] ?? p.tags ?? [];
+      if (Array.isArray(rawTags)) rawTags.forEach((t: any) => { if (typeof t === "string") tags.push(t); else if (t?.text) tags.push(t.text); });
     } catch {}
+  }
+  const tagRe = /<a[^>]*class="[^"]*tag[^"]*"[^>]*>([^<]+)<\/a>/g;
+  let tm;
+  while ((tm = tagRe.exec(html)) && tags.length < 20) {
+    const t = tm[1].trim();
+    if (t && !tags.includes(t)) tags.push(t);
   }
   return {
     slug, title: ld.name ?? slug.replace(/-/g, " "),
     poster_url: poster || ld.thumbnailUrl || "",
     description: ld.description ?? "", duration: ld.duration ?? "",
-    storyboard_url: storyboard, next_slug: nextSlug,
+    storyboard_url: storyboard, next_slug: nextSlug, prev_slug: prevSlug,
+    tags: tags.slice(0, 12),
     watch_url: `https://hanime.tv/videos/hentai/${slug}`,
   };
 }
