@@ -1,5 +1,9 @@
+export type Related = Pick<Media, "id" | "title" | "status" | "episodes" | "seasonYear" | "coverImage" | "nextAiringEpisode"> & { type: string; format: string; isAdult: boolean };
+
 export interface Media {
   id: number;
+  /** MyAnimeList's number for the show; 0 when it has none or the answer came from a list. */
+  idMal: number;
   title: { romaji: string; english: string; native?: string };
   description: string;
   episodes: number;
@@ -15,9 +19,10 @@ export interface Media {
   relations: {
     edges: {
       relationType: string;
-      node: Pick<Media, "id" | "title" | "status" | "episodes" | "seasonYear" | "coverImage" | "nextAiringEpisode"> & { type: string; format: string };
+      node: Related;
     }[];
   };
+  recommendations: { nodes: { rating: number; mediaRecommendation: Related | null }[] | null };
 }
 
 export interface ScraperEpisode {

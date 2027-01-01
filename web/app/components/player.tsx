@@ -22,6 +22,7 @@ import {
   MediaTimeRange,
   MediaVolumeRange,
 } from "media-chrome/react";
+import { isLast, skipAt, type Skip } from "../lib/skips";
 import { AudioChoice, Picker } from "./ui";
 
 interface PlayerProps {
@@ -39,6 +40,10 @@ interface PlayerProps {
   previous?: string;
   next?: string;
   nextTitle: string;
+  /** Parts a button can jump over. */
+  skips?: Skip[];
+  /** How long the video turned out to be, in seconds. */
+  onLength?: (seconds: number) => void;
   /** Start the next episode by itself when this one ends. */
   autoplay: boolean;
   onProgress: (pos: number, dur: number) => void;
@@ -48,6 +53,8 @@ interface PlayerProps {
   /** Covers the picture while there is none. */
   children?: ReactNode;
 }
+
+const SKIP = { recap: "Skip recap", intro: "Skip intro", outro: "Skip outro" };
 
 // About 7 seconds of retries, then the page moves to another server. The default holds on for half a minute.
 const PATIENCE = {
@@ -59,7 +66,8 @@ const PATIENCE = {
   },
 };
 
-export function Player({ src, subtitles, dub, quality, qualities = [], onQuality = () => {}, startAt, title, previous, next, nextTitle, autoplay, onProgress, onWatched, onError, children }: PlayerProps) {
+export function Player({ src, subtitles, dub, quality, qualities = [], onQuality = () => {}, startAt, title, previous, next, nextTitle, skips, onLength, autoplay, onProgress, onWatched, onError, children }: PlayerProps) {
+  const router = useRouter();
   const [controller, setController] = useState<ComponentRef<typeof MediaController> | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const waking = useRef(false);
@@ -67,6 +75,9 @@ export function Player({ src, subtitles, dub, quality, qualities = [], onQuality
   // The stream that ran out, not a yes or no: a new episode has a new stream, so its countdown can't carry over.
   const [ended, setEnded] = useState<string>();
   const over = !!src && ended === src;
+  const [at, setAt] = useState(0); // whole seconds
+  const skip = src && !over && skips ? skipAt(skips, at) : undefined;
+  const toNext = !!skip && !!next && isLast(skip, videoRef.current?.duration ?? 0);
   const lastReport = useRef(0);
   // Read through refs: these change while playing, and none may restart the stream.
   const startRef = useRef(startAt);
@@ -81,6 +92,7 @@ export function Player({ src, subtitles, dub, quality, qualities = [], onQuality
   const handleTimeUpdate = useCallback(() => {
     const v = videoRef.current;
     if (!v || !v.duration) return;
+    setAt(Math.floor(v.currentTime));
     const now = Date.now();
     if (now - lastReport.current > 10_000) {
       lastReport.current = now;
@@ -173,7 +185,7 @@ export function Player({ src, subtitles, dub, quality, qualities = [], onQuality
       className="player"
       // The tap that brings hidden controls back would otherwise go on to press the one under the finger.
       onPointerDownCapture={(e) => {
-        const inList = (e.target as Element).closest("[role=listbox]"); // stays up when the controls go
+        const inList = (e.target as Element).closest("[role=listbox], .player-hop"); // these stay up when the controls go
         waking.current = e.pointerType === "touch" && !inList && e.currentTarget.matches("[userinactive]:not([mediapaused])");
       }}
       onTouchEnd={(e) => waking.current && e.preventDefault()}
@@ -187,6 +199,7 @@ export function Player({ src, subtitles, dub, quality, qualities = [], onQuality
           onWatched?.();
           setEnded(src);
         }}
+        onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && onLength?.(Math.round(e.currentTarget.duration))}
         onSeeking={() => setEnded(undefined)}
         onPlay={() => setEnded(undefined)}
       >
@@ -202,6 +215,22 @@ export function Player({ src, subtitles, dub, quality, qualities = [], onQuality
         <div slot="top-chrome" className="absolute inset-0">
           <UpNext href={next} title={nextTitle} autoplay={autoplay} onCancel={() => setEnded(undefined)} />
         </div>
+      )}
+
+      {skip && (
+        <button
+          slot="top-chrome"
+          {...{ noautohide: "", keysused: "Space Enter" }}
+          className="btn player-hop"
+          onClick={() => {
+            if (toNext) {
+              onWatched?.();
+              router.push(next!);
+            } else if (videoRef.current) videoRef.current.currentTime = skip.to;
+          }}
+        >
+          {toNext ? "Next episode" : SKIP[skip.kind]}
+        </button>
       )}
 
       <div slot="top-chrome" className="player-top">

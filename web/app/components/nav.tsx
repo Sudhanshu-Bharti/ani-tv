@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useAdult } from "../lib/adult";
 import { lightsOn } from "../lib/lights";
 import { useNewEpisodes } from "../lib/use-new";
 import { Icon } from "./typicon";
@@ -11,6 +12,7 @@ import { DimpleSwitch } from "./opensourceui/dimple-switch";
 const ANIME_LINKS = [
   { href: "/", label: "Shelf", icon: "home" },
   { href: "/search", label: "Browse", icon: "zoom" },
+  { href: "/schedule", label: "Schedule", icon: "calendar" },
   { href: "/list", label: "My list", icon: "list" },
 ] as const;
 
@@ -23,6 +25,7 @@ export function Nav() {
   const path = usePathname();
   const cinema = path.startsWith("/watch/") || path.startsWith("/hanime/watch/");
   const isHanime = path.startsWith("/hanime");
+  const adult = useAdult();
   const fresh = useNewEpisodes().length;
   const [lights, setLights] = useState(true);
   const LINKS = isHanime ? HANIME_LINKS : ANIME_LINKS;
@@ -44,12 +47,14 @@ export function Nav() {
     <header className={`wrap flex h-[60px] shrink-0 items-center gap-5 sm:h-[72px] sm:gap-9 sideways:h-14 ${cinema ? "sideways:hidden" : ""}`}>
       <div className="mr-auto flex items-center gap-3">
         <Link href={isHanime ? "/hanime" : "/"} className="py-2 font-title text-[24px] tracking-[-0.04em] sm:text-[28px]">ani-tv</Link>
-        <Link
-          href={isHanime ? "/" : "/hanime"}
-          className="rounded-full bg-ink/10 px-3 py-1 text-[13px] font-bold tracking-wide uppercase transition-colors hover:bg-ink/20"
-        >
-          {isHanime ? "Anime" : "18+"}
-        </Link>
+        {(isHanime || (adult && adult !== "hidden")) && (
+          <Link
+            href={isHanime ? "/" : "/hanime"}
+            className="rounded-full bg-ink/10 px-3 py-1 text-[13px] font-bold tracking-wide uppercase transition-colors hover:bg-ink/20"
+          >
+            {isHanime ? "Anime" : "18+"}
+          </Link>
+        )}
       </div>
       <nav className="menu text-[17px] font-bold sm:flex sm:items-center sm:gap-9" aria-label="Main">
         {LINKS.map((l) => (

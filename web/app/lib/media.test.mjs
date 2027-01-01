@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { lastOut, untilAir } from "./media.ts";
+import { lastOut, similarTo, untilAir } from "./media.ts";
 
 const now = Date.now() / 1000;
 const airing = (at) => ({ status: "RELEASING", nextAiringEpisode: { episode: 6, airingAt: at } });
@@ -15,3 +15,8 @@ assert.equal(until(0.5), say(30, "minute"));
 assert.equal(until(5), say(5, "hour"));
 assert.equal(until(72), say(3, "day"));
 assert.equal(until(-1), say(1, "minute"), "never counts backwards");
+
+const pick = (id, rating = 1, more = {}) => ({ rating, mediaRecommendation: { id, type: "ANIME", isAdult: false, ...more } });
+const nodes = [pick(1), pick(2, 0), pick(3, 5, { isAdult: true }), pick(4, 5, { type: "MANGA" }), pick(5), { rating: 9, mediaRecommendation: null }];
+assert.deepEqual(similarTo({ relations: { edges: [{ node: { id: 5 } }] }, recommendations: { nodes } }).map((m) => m.id), [1]);
+assert.deepEqual(similarTo({ relations: { edges: null }, recommendations: { nodes: null } }), [], "a show that came from a list");

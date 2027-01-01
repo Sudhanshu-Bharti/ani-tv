@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import type { Media, ScraperEpisode } from "../../lib/types";
 import { airDate, episodesURL, getJSON, infoOf, lastOut, titleOf } from "../../lib/media";
+import { findSkips, type Skip } from "../../lib/skips";
 import { useLibrary } from "../../lib/use-library";
 import { useRoom } from "../../lib/use-room";
 import { TabTitle } from "../../components/tab-title";
@@ -64,6 +65,21 @@ export default function WatchLayout({ children }: { children: ReactNode }) {
       stale = true;
     };
   }, [id]);
+
+  const idMal = media?.id === id ? media.idMal : 0;
+  const [length, setLength] = useState({ for: "", seconds: 0 });
+  const [skips, setSkips] = useState<Skip[]>([]);
+  const handleLength = useCallback((seconds: number) => setLength({ for: wanted, seconds }), [wanted]);
+  const known = length.for === wanted ? length.seconds : 0;
+  useEffect(() => {
+    setSkips([]);
+    if (!idMal || !known) return;
+    let stale = false;
+    findSkips(idMal, ep, known).then((s) => !stale && setSkips(s)).catch(() => {}); // no times, no button
+    return () => {
+      stale = true;
+    };
+  }, [idMal, ep, known]);
 
   useEffect(() => {
     setSwitching(false);
@@ -154,6 +170,8 @@ export default function WatchLayout({ children }: { children: ReactNode }) {
             previous={previous}
             next={next}
             nextTitle={`${ep + 1}. ${titleFor(ep + 1)}`}
+            skips={skips}
+            onLength={handleLength}
             autoplay={autoplay}
             onProgress={handleProgress}
             onWatched={handleWatched}
