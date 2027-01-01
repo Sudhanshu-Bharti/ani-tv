@@ -3,3 +3,8 @@ export interface HanimeItem {
   name: string;
   cover_url: string;
 }
+
+export interface HanimeRow {
+  title: string;
+  items: HanimeItem[];
+}

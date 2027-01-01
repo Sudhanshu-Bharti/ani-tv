@@ -8,7 +8,7 @@ import { airDate, episodesURL, getJSON, infoOf, lastOut, titleOf } from "../../l
 import { useLibrary } from "../../lib/use-library";
 import { useRoom } from "../../lib/use-room";
 import { TabTitle } from "../../components/tab-title";
-import { Player } from "../../components/player";
+import { Player, Tuning } from "../../components/player";
 import { Episodes } from "../../components/episodes";
 
 interface StreamData {
@@ -159,12 +159,13 @@ export default function WatchLayout({ children }: { children: ReactNode }) {
             onWatched={handleWatched}
             onError={handleError}
           >
-            {!stream && (
+            {!stream && !early && !failed && !switching && <Tuning label={`Loading episode ${ep}`} />}
+            {!stream && (early || failed || switching) && (
               <>
                 <div className="snow" />
                 <div className="player-panel" role="status">
                   <p className="player-say">
-                    {early ? (airing?.episode === ep ? `Episode ${ep} airs ${airDate(airing.airingAt)}` : `Episode ${ep} isn’t out yet`) : failed ? `No ${dub ? "dub " : ""}signal for episode ${ep}` : switching ? "That server stopped. Trying another" : `Tracking episode ${ep}`}
+                    {early ? (airing?.episode === ep ? `Episode ${ep} airs ${airDate(airing.airingAt)}` : `Episode ${ep} isn’t out yet`) : failed ? `No ${dub ? "dub " : ""}signal for episode ${ep}` : "That server stopped. Trying another"}
                   </p>
                   {early && <Link href={`/show/${id}`} className="btn">Back to the show</Link>}
                   {failed && (

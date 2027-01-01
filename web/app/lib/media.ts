@@ -49,6 +49,13 @@ export const lastOut = (m: Pick<Media, "status" | "nextAiringEpisode">) => {
 export const airDate = (seconds: number) =>
   new Date(seconds * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
+/** How long until it airs: "in 3 days", "in 5 hours". */
+export const untilAir = (seconds: number, now = Date.now()) => {
+  const minutes = Math.max(1, Math.round((seconds * 1000 - now) / 60_000));
+  const [n, unit] = minutes < 60 ? [minutes, "minute"] as const : minutes < 1440 ? [Math.round(minutes / 60), "hour"] as const : [Math.round(minutes / 1440), "day"] as const;
+  return new Intl.RelativeTimeFormat(undefined).format(n, unit);
+};
+
 export const episodesURL = (m: Media) => `/api/episodes?q=${encodeURIComponent(m.title.romaji || m.title.english)}&id=${m.id}`;
 
 export const infoOf = (m: Media): ShowInfo => ({

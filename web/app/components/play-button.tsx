@@ -17,7 +17,7 @@ export function PlayButton({ media }: { media: Media }) {
     const airing = media.nextAiringEpisode;
     return (
       <p className="flex min-h-[52px] items-center pr-3 text-[17px] font-bold">
-        {airing ? <span>Episode {airing.episode} airs <span className="ml-1.5 inline-block py-2"><PenCircle>{airDate(airing.airingAt)}</PenCircle></span></span> : <span className="inline-flex items-center gap-2"><span className="inline-block h-2 w-2 rounded-full bg-accent/60" />Not out yet</span>}
+        {airing ? <span>Episode {airing.episode} airs <span className="ml-1.5 inline-block py-2"><PenCircle>{airDate(airing.airingAt)}</PenCircle></span></span> : <span className="ml-1.5 inline-block py-2"><PenCircle>Not out yet</PenCircle></span>}
       </p>
     );
   }

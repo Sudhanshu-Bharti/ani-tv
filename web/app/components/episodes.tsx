@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { Media, ScraperEpisode } from "../lib/types";
-import { airDate, infoOf, lastOut } from "../lib/media";
+import { airDate, infoOf, lastOut, untilAir } from "../lib/media";
 import { nextEpisode, resumeFraction, useLibrary } from "../lib/use-library";
 import { PenCircle } from "./opensourceui/pen-circle";
 import { Icon } from "./typicon";
@@ -53,20 +53,19 @@ export function Episodes({ media, scraped, current }: { media: Media; scraped: S
         {numbers.map((n) => {
           const ep = known.get(n);
           const locked = n > lastOut(media);
+          const upNext = locked && n === airing?.episode;
           const watched = show?.watched.includes(n);
           const done = resumeFraction(show, n);
           const title = ep?.title && !/^episode \d+$/i.test(ep.title) ? ep.title : "";
           const body = (
             <>
               <span
-                className={`relative grid aspect-video place-items-center max-[479px]:w-36 max-[479px]:shrink-0 overflow-hidden rounded-[3px] bg-wash outline-3 outline-offset-4 ${
+                className={`relative grid aspect-video place-items-center max-[479px]:w-36 max-[479px]:shrink-0 overflow-hidden rounded-[3px] outline-3 outline-offset-4 ${locked && !upNext ? "border-2 border-dashed border-line" : "bg-wash"} ${
                   n === active ? "outline-ink" : "outline-transparent group-hover:outline-line"
                 }`}
               >
-                <span className={`font-title text-[32px] min-[480px]:text-[52px] ${locked ? "text-soft/40" : "text-soft"}`}>{n}</span>
-                {locked && (
-                  <span className="absolute inset-0 bg-[repeating-linear-gradient(135deg,transparent,transparent_8px,var(--wash)_8px,var(--wash)_9px)]" />
-                )}
+                <span className={`font-title text-[32px] min-[480px]:text-[52px] ${upNext ? "text-ink" : locked ? "text-line" : "text-soft"}`}>{n}</span>
+                {upNext && <span className="absolute inset-x-0 bottom-1 text-center text-[13px] font-bold min-[480px]:bottom-3 min-[480px]:text-[15px]">{untilAir(airing.airingAt)}</span>}
                 {ep?.image && !locked && (
                   <img
                     src={ep.image}
@@ -85,9 +84,9 @@ export function Episodes({ media, scraped, current }: { media: Media; scraped: S
                 </span>
                 {(locked || n === current || watched) && (
                   <span className="mt-1.5 block text-[15px] text-soft">
-                    {!locked ? (n === current ? "Playing now" : "Watched") : n === airing?.episode ? (
+                    {!locked ? (n === current ? "Playing now" : "Watched") : upNext ? (
                       <>Airs <span className="ml-1.5 inline-block py-2 font-bold text-ink"><PenCircle>{airDate(airing.airingAt)}</PenCircle></span></>
-                    ) : <span className="inline-flex items-center gap-1.5"><span className="inline-block h-1.5 w-1.5 rounded-full bg-accent/60" />Not out yet</span>}
+                    ) : "Not out yet"}
                   </span>
                 )}
               </span>
