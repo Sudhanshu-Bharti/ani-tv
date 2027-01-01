@@ -95,8 +95,11 @@ export default function HanimeWatch() {
               <>
                 <div className="snow" />
                 <div className="player-panel" role="status">
+                  {!streamError && (
+                    <div className="h-10 w-10 rounded-full border-3 border-white/20 border-t-white animate-spin" />
+                  )}
                   <p className="player-say">
-                    {streamError ? "No signal" : "Tuning in..."}
+                    {streamError ? "No signal" : ""}
                   </p>
                   {streamError && (
                     <button onClick={retry} className="btn">Try again</button>
