@@ -3,8 +3,22 @@ import type { Media, ShowInfo } from "./types";
 export async function getJSON<T>(url: string): Promise<T> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${r.status}`);
-  return r.json();
+  const data = await r.json();
+  fetched.set(url, data);
+  return data;
 }
+
+// Answers this tab already has. Pages draw these at once, so Back returns to a page of the same
+// height and the browser can put you where you were; they still ask again for fresh ones.
+const fetched = new Map<string, unknown>();
+export const peek = <T>(url: string) => (fetched.get(url) as T | undefined) ?? null;
+
+// Shows this tab has already loaded, so a show's page can open with its cover in place.
+const seen = new Map<number, Media>();
+export const remember = (media: Media[]) => media.forEach((m) => seen.set(m.id, m));
+export const recall = (id: number) => seen.get(id) ?? null;
+
+export const coverOf = (m: Pick<Media, "coverImage">) => m.coverImage.extraLarge || m.coverImage.large;
 
 export const titleOf = (t: Media["title"]) => t.english || t.romaji;
 
@@ -15,7 +29,7 @@ export const synopsisOf = (m: Media) => {
 
 export const scoreOf = (m: Media) => (m.averageScore ? (m.averageScore / 10).toFixed(1) : "");
 
-export const episodesOf = (m: Media) => {
+export const episodesOf = (m: Pick<Media, "status" | "episodes" | "nextAiringEpisode">) => {
   if (m.status === "NOT_YET_RELEASED") return "Not out yet";
   if (m.nextAiringEpisode) {
     const out = m.nextAiringEpisode.episode - 1;
@@ -25,10 +39,22 @@ export const episodesOf = (m: Media) => {
   return "";
 };
 
+/** The newest episode anyone can watch; Infinity when the whole show is out. */
+export const lastOut = (m: Pick<Media, "status" | "nextAiringEpisode">) => {
+  const next = m.nextAiringEpisode;
+  if (!next) return m.status === "NOT_YET_RELEASED" ? 0 : Infinity;
+  return next.airingAt * 1000 <= Date.now() ? next.episode : next.episode - 1;
+};
+
+export const airDate = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+export const episodesURL = (m: Media) => `/api/episodes?q=${encodeURIComponent(m.title.romaji || m.title.english)}&id=${m.id}`;
+
 export const infoOf = (m: Media): ShowInfo => ({
   id: m.id,
   title: titleOf(m.title),
   total: m.episodes || 0,
-  cover: m.coverImage.extraLarge || m.coverImage.large,
+  cover: coverOf(m),
   color: m.coverImage.color || "",
 });

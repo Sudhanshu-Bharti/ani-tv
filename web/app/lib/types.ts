@@ -1,6 +1,6 @@
 export interface Media {
   id: number;
-  title: { romaji: string; english: string };
+  title: { romaji: string; english: string; native?: string };
   description: string;
   episodes: number;
   averageScore: number;
@@ -15,12 +15,7 @@ export interface Media {
   relations: {
     edges: {
       relationType: string;
-      node: {
-        id: number;
-        type: string;
-        format: string;
-        title: { romaji: string; english: string };
-      };
+      node: Pick<Media, "id" | "title" | "status" | "episodes" | "seasonYear" | "coverImage" | "nextAiringEpisode"> & { type: string; format: string };
     }[];
   };
 }
@@ -47,6 +42,8 @@ export interface LibraryShow extends ShowInfo {
   resumeEp: number;
   resumeAt: number;
   resumeDur: number;
+  /** Taken out of Continue watching; playing it again brings it back. */
+  hidden?: boolean;
 }
 
 export interface Library {
@@ -54,5 +51,5 @@ export interface Library {
   watchLater: number[];
   completed: number[];
   history: { showId: number; title: string; ep: number; at: number }[];
-  settings: { dub: boolean; quality: string };
+  settings: { dub: boolean; quality: string; autoplay: boolean };
 }

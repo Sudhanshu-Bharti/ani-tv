@@ -1,0 +1,222 @@
+"use client";
+
+import { ViewTransition, useCallback, useEffect, useRef, type CSSProperties, type PointerEvent } from "react";
+import type { Media } from "../lib/types";
+import { coverOf, scoreOf, titleOf } from "../lib/media";
+import { STEP, offset, pose, spineTitle } from "../lib/shelf";
+
+const COPIES = 2; // so the loop's seam stays off screen
+
+/** A looping shelf of tapes. `at` counts tapes turned and may run past either end. */
+export function Shelf({ shows, at, onTurn, onOpen }: { shows: Media[]; at: number; onTurn: (at: number) => void; onOpen: () => void }) {
+  const stage = useRef<HTMLDivElement>(null);
+  const engine = useRef({ now: shows[0].id > 0 ? at : at - 5, speed: 0, target: at, frame: 0, before: 0, hover: -1, lift: [] as number[], tiltX: 0, tiltY: 0, mouseX: 0, mouseY: 0, dragging: false });
+  const drag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
+  const count = shows.length * COPIES;
+  const blank = shows[0].id <= 0;
+
+  const wake = useCallback(() => {
+    const e = engine.current;
+    if (e.frame) return;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    e.before = performance.now();
+    const step = (time: number) => {
+      const el = stage.current;
+      if (!el) return;
+      const dt = Math.min((time - e.before) / 1000, 0.05);
+      e.before = time;
+      const ease = (k: number) => (calm ? 1 : 1 - Math.exp(-k * dt));
+      const H = el.offsetHeight;
+      const tapes = el.children as HTMLCollectionOf<HTMLElement>;
+      const reach = innerWidth / H + 0.5;
+      // A critically damped spring: starts gently, never overshoots.
+      const pull = e.dragging ? 30 : 7.5, gap = e.now - e.target, decay = Math.exp(-pull * dt);
+      const kick = (e.speed + pull * gap) * dt;
+      let moving = !calm && Math.abs(gap) + Math.abs(e.speed) > 0.001;
+      e.now = moving ? e.target + (gap + kick) * decay : e.target;
+      e.speed = moving ? (e.speed - pull * kick) * decay : 0;
+      const tiltX = calm ? 0 : e.mouseY * -5, tiltY = calm ? 0 : e.mouseX * 8;
+      e.tiltX += (tiltX - e.tiltX) * ease(7);
+      e.tiltY += (tiltY - e.tiltY) * ease(7);
+      moving ||= Math.abs(tiltX - e.tiltX) + Math.abs(tiltY - e.tiltY) > 0.02;
+
+      for (let i = 0; i < tapes.length; i++) {
+        const r = offset(i, e.now, tapes.length);
+        const { open, x } = pose(r);
+        const lift = i === e.hover && open < 0.5 ? 1 : 0;
+        e.lift[i] = (e.lift[i] ?? 0) + (lift - (e.lift[i] ?? 0)) * ease(12);
+        moving ||= Math.abs(lift - e.lift[i]) > 0.005;
+        const style = tapes[i].style;
+        style.visibility = Math.abs(x) > reach ? "hidden" : "visible";
+        style.transform =
+          `translate3d(${x * H}px, ${-(open * 0.03 + e.lift[i] * 0.05) * H}px, ${open * 0.2 * H}px) ` +
+          `rotateZ(${-4 * open}deg) rotateX(${e.tiltX * open}deg) rotateY(${(-90 + e.tiltY) * open}deg)`;
+        style.setProperty("--spine-shade", `${open * 0.55}`);
+        style.setProperty("--front-shade", `${(1 - open) * 0.5}`);
+      }
+      e.frame = moving ? requestAnimationFrame(step) : 0;
+    };
+    e.frame = requestAnimationFrame(step);
+  }, []);
+
+  // Blank tapes hold still. The shelf spins in once the covers it will pass are ready to draw.
+  useEffect(() => {
+    const e = engine.current;
+    let stale = false;
+    const go = () => {
+      if (stale) return;
+      e.target = at;
+      wake();
+    };
+    if (blank) {
+      e.target = e.now;
+      wake();
+    } else if (e.target !== at && Math.abs(e.now - at) > 4.9) {
+      const passing = Array.from(stage.current!.children).filter((_, i) => Math.abs(offset(i, at - 2, count)) <= 4);
+      const covers = passing.flatMap((el) => Array.from(el.querySelectorAll("img"), (img) => img.decode().catch(() => {})));
+      Promise.race([Promise.all(covers), new Promise((r) => setTimeout(r, 1500))]).then(go);
+    } else go();
+    return () => {
+      stale = true;
+    };
+  }, [at, count, blank, wake]);
+
+  useEffect(() => {
+    const e = engine.current;
+    addEventListener("resize", wake);
+    return () => {
+      removeEventListener("resize", wake);
+      cancelAnimationFrame(e.frame);
+      e.frame = 0;
+    };
+  }, [wake]);
+
+  // Sideways wheel turns the shelf; up and down stays with the page. React's onWheel can't preventDefault.
+  useEffect(() => {
+    const el = stage.current?.parentElement;
+    if (!el) return;
+    let sum = 0;
+    const onWheel = (ev: WheelEvent) => {
+      if (Math.abs(ev.deltaX) <= Math.abs(ev.deltaY)) return;
+      ev.preventDefault();
+      sum += ev.deltaX;
+      const turns = Math.trunc(sum / 90);
+      if (!turns) return;
+      sum -= turns * 90;
+      onTurn(engine.current.target + turns);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [onTurn]);
+
+  const tapeAt = (target: EventTarget) => {
+    const tape = (target as Element).closest<HTMLElement>("[data-tape]");
+    return tape ? Number(tape.dataset.tape) : -1;
+  };
+
+  const onDown = (ev: PointerEvent<HTMLDivElement>) => {
+    if (ev.button !== 0) return;
+    drag.current = { x: ev.clientX, from: engine.current.target, moved: false };
+  };
+  const onMove = (ev: PointerEvent<HTMLDivElement>) => {
+    const e = engine.current, d = drag.current, H = stage.current!.offsetHeight;
+    if (d) {
+      const dx = ev.clientX - d.x;
+      if (!d.moved && Math.abs(dx) > 6) {
+        d.moved = e.dragging = true;
+        ev.currentTarget.setPointerCapture(ev.pointerId);
+      }
+      if (d.moved) e.target = d.from - dx / (STEP * H);
+    } else if (ev.pointerType === "mouse") {
+      const box = ev.currentTarget.getBoundingClientRect();
+      const centre = stage.current!.getBoundingClientRect().left;
+      e.mouseX = Math.max(-1, Math.min(1, (ev.clientX - centre) / (H * 0.5)));
+      e.mouseY = ((ev.clientY - box.top) / box.height) * 2 - 1;
+      e.hover = tapeAt(ev.target);
+    }
+    wake();
+  };
+  const onUp = (ev: PointerEvent<HTMLDivElement>) => {
+    const e = engine.current, d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    e.dragging = false;
+    if (d.moved) {
+      e.target = Math.round(e.target);
+      if (ev.type === "pointerup") onTurn(e.target);
+      return wake();
+    }
+    const index = ev.type === "pointerup" ? tapeAt(ev.target) : -1;
+    if (index < 0) return;
+    const turns = offset(index, e.target, count);
+    if (turns === 0) onOpen();
+    else onTurn(e.target + turns);
+  };
+  const onLeave = () => {
+    Object.assign(engine.current, { hover: -1, mouseX: 0, mouseY: 0 });
+    wake();
+  };
+
+  return (
+    <div className="shelf" aria-hidden onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={onLeave} onDragStart={(e) => e.preventDefault()}>
+      <div className="stage" ref={stage}>
+        {Array.from({ length: count }, (_, i) => (
+          <Tape key={i} index={i} media={shows[i % shows.length]} open={offset(i, at, count) === 0} blank={blank} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Tape({ media, index, open, blank }: { media: Media; index: number; open: boolean; blank: boolean }) {
+  const cover = coverOf(media);
+  const name = spineTitle(titleOf(media.title));
+  const native = media.title.native && media.title.native.length <= 14 && media.title.native !== name ? media.title.native : "";
+  const oneLine = 1 / Math.max(name.length, 1);
+  const twoLines = oneLine < 0.036;
+  const size = twoLines ? Math.max(0.026, Math.min(0.048, 1 / (name.length / 2 + 4))) : Math.min(0.066, oneLine);
+  const score = scoreOf(media);
+
+  return (
+    <div className={`tape ${blank ? "blank" : ""} tone-${index % 3}`} data-tape={index} style={{ "--tape": media.coverImage.color || "#c9b79a", visibility: "hidden" } as CSSProperties}>
+      <div className="face side" />
+      <div className="face spine">
+        {cover ? <img src={cover} alt="" draggable={false} className="aspect-[1/1.15] w-full object-cover" /> : <span />}
+        <span className="flex min-h-0 max-w-full items-center gap-[calc(var(--H)*0.012)] overflow-hidden py-[calc(var(--H)*0.025)]">
+          <span
+            className={`spine-name max-h-full overflow-hidden ${twoLines ? "!whitespace-normal" : ""}`}
+            style={{ fontSize: `calc(var(--H) * ${size.toFixed(4)})` }}
+          >
+            {name}
+          </span>
+          {native && !twoLines && <span className="spine-name text-[calc(var(--H)*0.024)]">{native}</span>}
+        </span>
+        {!blank && <span className="mb-[calc(var(--H)*0.025)] rounded-[2px] border-[1.5px] border-current px-[calc(var(--H)*0.012)] py-[calc(var(--H)*0.006)] font-title text-[calc(var(--H)*0.022)] leading-none">
+          VHS
+        </span>}
+      </div>
+      <Front id={media.id} open={open}>
+        <div className="face front">
+          {cover && <img src={cover} alt="" draggable={false} decoding="sync" className="h-full w-full object-cover" />}
+          {score && (
+            <span className="sticker">
+              {score}
+              <span className="mt-[0.3em] text-[0.42em]">of 10</span>
+            </span>
+          )}
+        </div>
+      </Front>
+    </div>
+  );
+}
+
+// The open tape is the one that carries its cover over to the show's page.
+function Front({ id, open, children }: { id: number; open: boolean; children: React.ReactNode }) {
+  const name = open && id > 0 ? `cover-${id}` : undefined;
+  // Keyed by name: React only lets go of a name on unmount, and reports a duplicate when it comes round again.
+  return (
+    <ViewTransition key={name} name={name} share="tape-out" default="none">
+      {children}
+    </ViewTransition>
+  );
+}

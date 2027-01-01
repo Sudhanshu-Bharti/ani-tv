@@ -2,6 +2,7 @@ package anilist
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 )
@@ -41,6 +42,22 @@ func TestSearch(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("expected Frieren in results")
+	}
+}
+
+func TestSearch_popularFirst(t *testing.T) {
+	ms, err := New(t.TempDir()).Search(context.Background(), "demon slayer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ms) == 0 || ms[0].ID != 101922 {
+		t.Fatal("expected Demon Slayer first")
+	}
+}
+
+func TestGet_missing(t *testing.T) {
+	if _, err := New(t.TempDir()).Get(context.Background(), 99999999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound, got %v", err)
 	}
 }
 

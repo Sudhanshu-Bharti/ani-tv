@@ -1,12 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { ViewTransition, useCallback, useEffect, useState, type CSSProperties } from "react";
+import { notFound, useParams } from "next/navigation";
 import Link from "next/link";
 import type { Media, ScraperEpisode } from "../../lib/types";
-import { episodesOf, getJSON, infoOf, scoreOf, synopsisOf, titleOf } from "../../lib/media";
-import { nextEpisode, useLibrary } from "../../lib/use-library";
+import { coverOf, episodesOf, episodesURL, getJSON, infoOf, peek, recall, remember, scoreOf, synopsisOf, titleOf } from "../../lib/media";
+import { useLibrary } from "../../lib/use-library";
+import { useRoom } from "../../lib/use-room";
 import { Episodes } from "../../components/episodes";
+import { TabTitle } from "../../components/tab-title";
+import { PlayButton } from "../../components/play-button";
+import { Icon } from "../../components/typicon";
+import { WatchOrder } from "../../components/watch-order";
+import { AudioChoice } from "../../components/ui";
 
 const STATUS: Record<string, string> = {
   RELEASING: "Airing",
@@ -17,29 +23,34 @@ const STATUS: Record<string, string> = {
 
 export default function ShowPage() {
   const id = Number(useParams().id);
-  const [media, setMedia] = useState<Media | null>(null);
-  const [scraped, setScraped] = useState<ScraperEpisode[] | null>(null);
+  const [media, setMedia] = useState(() => peek<Media>(`/api/show/${id}`) ?? recall(id));
+  const [scraped, setScraped] = useState(() => media && peek<ScraperEpisode[]>(episodesURL(media)));
   const [failed, setFailed] = useState(false);
+  const [missing, setMissing] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const { library, toggleWatchLater, setDub } = useLibrary();
+  const { library, toggleWatchLater } = useLibrary();
+  useRoom(media?.coverImage.color);
 
   const load = useCallback(() => {
     setFailed(false);
     getJSON<Media>(`/api/show/${id}`)
       .then((m) => {
+        remember([m]);
         setMedia(m);
-        return getJSON<ScraperEpisode[]>(`/api/episodes?q=${encodeURIComponent(m.title.romaji || m.title.english)}&id=${id}`)
+        return getJSON<ScraperEpisode[]>(episodesURL(m))
           .catch(() => [])
           .then((eps) => setScraped(eps || []));
       })
-      .catch(() => setFailed(true));
+      .catch((e: Error) => (/^40[04]$/.test(e.message) ? setMissing(true) : setFailed(true)));
   }, [id]);
   useEffect(load, [load]);
 
+  if (missing) notFound();
   if (failed) {
     return (
       <div className="wrap py-24">
-        <h1 className="text-[40px]">This show didn&rsquo;t load</h1>
+        <TabTitle />
+        <h1 className="text-[clamp(40px,6vw,88px)]">This show didn&rsquo;t load</h1>
         <p className="mt-3 text-[18px]">Check your connection and try again.</p>
         <button onClick={load} className="btn mt-8">Try again</button>
       </div>
@@ -47,105 +58,87 @@ export default function ShowPage() {
   }
   if (!media) {
     return (
-      <div className="wrap" aria-hidden>
-        <div className="aspect-[4.75/1] min-h-40 w-full rounded-[28px] bg-wash" />
-        <div className="mt-10 h-14 w-80 max-w-full rounded-full bg-wash" />
+      <div className="wrap grid gap-x-16 gap-y-10 pt-8 md:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]" aria-hidden>
+        <TabTitle />
+        <div className="aspect-[5/7] w-52 rounded-[3px] bg-wash md:w-full" />
+        <div className="h-24 max-w-xl bg-wash" />
       </div>
     );
   }
 
   const title = titleOf(media.title);
-  const ep = nextEpisode(library, id);
   const saved = library.watchLater.includes(id);
-  const started = !!library.shows[id]?.lastEp || !!library.shows[id]?.resumeEp;
-  const { dub } = library.settings;
   const synopsis = synopsisOf(media);
-  const score = scoreOf(media);
   const season = media.season && media.seasonYear ? `${media.season[0]}${media.season.slice(1).toLowerCase()} ${media.seasonYear}` : "";
-  const related = (media.relations?.edges || []).filter(
-    (e) => e.node.type === "ANIME" && (e.relationType === "PREQUEL" || e.relationType === "SEQUEL"),
-  );
+  const facts = [
+    ["Rating", scoreOf(media) && `${scoreOf(media)} of 10`],
+    ["Length", episodesOf(media)],
+    ["Status", STATUS[media.status]],
+    ["Season", season],
+  ].filter(([, value]) => value);
+  const names = [media.title.native, media.title.romaji].filter((t) => t && t.toLowerCase() !== title.toLowerCase());
 
   return (
-    <div className="pb-24">
-      <div className="wrap">
-        {media.bannerImage && (
-          <img src={media.bannerImage} alt="" className="aspect-[4.75/1] min-h-40 w-full rounded-[28px] bg-wash object-cover" />
-        )}
-        <div className={`grid gap-x-12 gap-y-8 md:grid-cols-[240px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)] ${media.bannerImage ? "" : "pt-6"}`}>
-          <img
-            src={media.coverImage.extraLarge || media.coverImage.large}
-            alt=""
-            className={`relative ml-5 aspect-[5/7] w-36 bg-wash object-cover rounded-[20px] border-[6px] border-sky md:ml-6 md:w-[calc(100%-24px)] ${media.bannerImage ? "-mt-24 md:-mt-28" : ""}`}
-          />
-          <div className="md:pt-10">
-            <h1 className="text-[clamp(36px,5vw,64px)] leading-[1.06]">{title}</h1>
-            {media.title.romaji && media.title.romaji.toLowerCase() !== title.toLowerCase() && (
-              <p className="mt-2 text-[18px] text-soft">{media.title.romaji}</p>
-            )}
-            <dl className="mt-5 flex flex-wrap gap-x-7 gap-y-2 text-[17px]">
-              {score && (
-                <div className="flex gap-1.5">
-                  <dt className="sr-only">Rating</dt>
-                  <dd className="font-bold">★ {score}</dd>
-                </div>
-              )}
-              <dt className="sr-only">Status</dt>
-              {STATUS[media.status] && <dd>{STATUS[media.status]}</dd>}
-              <dt className="sr-only">Episodes</dt>
-              <dd>{episodesOf(media)}</dd>
-              <dt className="sr-only">Season</dt>
-              {season && <dd>{season}</dd>}
-            </dl>
-
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              {media.status !== "NOT_YET_RELEASED" && (
-                <Link href={`/watch/${id}/${ep}`} className="btn">{started ? "Continue" : "Play"} episode {ep}</Link>
-              )}
-              <button onClick={() => toggleWatchLater(infoOf(media))} aria-pressed={saved} className="btn btn-line">
-                {saved ? "In my list" : "Add to my list"}
-              </button>
-              <div className="flex gap-1 rounded-full bg-wash p-1.5" role="group" aria-label="Audio">
-                <button className="chip !bg-transparent aria-pressed:!bg-ink" aria-pressed={!dub} onClick={() => setDub(false)}>Sub</button>
-                <button className="chip !bg-transparent aria-pressed:!bg-ink" aria-pressed={dub} onClick={() => setDub(true)}>Dub</button>
-              </div>
+    <>
+      <TabTitle name={title} />
+      <div className="wrap grid gap-x-[clamp(32px,6vw,96px)] gap-y-10 pt-8 max-md:gap-y-7 max-md:pt-6 md:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] sideways:pt-4">
+        <div className="group px-3 max-md:w-[clamp(140px,27svh,240px)] md:max-w-[440px]">
+          <div className="case md:sticky md:top-8" style={{ "--tape": media.coverImage.color || undefined } as CSSProperties}>
+            <div className="case-box -rotate-3">
+              <ViewTransition name={`cover-${id}`} share="tape-out" default="none">
+                <img src={coverOf(media)} alt="" />
+              </ViewTransition>
             </div>
-
-            {synopsis && (
-              <div className="mt-8 max-w-[68ch] text-[17px] leading-relaxed">
-                <p className={expanded ? "" : "line-clamp-4"}>{synopsis}</p>
-                {synopsis.length > 300 && (
-                  <button onClick={() => setExpanded(!expanded)} className="mt-2 font-bold underline underline-offset-4">
-                    {expanded ? "Show less" : "Read more"}
-                  </button>
-                )}
-              </div>
-            )}
-
-            <div className="mt-7 flex flex-wrap gap-2">
-              {media.genres?.map((g) => (
-                <Link key={g} href={`/search?genre=${encodeURIComponent(g)}`} className="chip">{g}</Link>
-              ))}
-            </div>
-
-            {related.length > 0 && (
-              <ul className="mt-7 grid gap-1 text-[17px]">
-                {related.map((e) => (
-                  <li key={e.node.id}>
-                    {e.relationType === "PREQUEL" ? "Comes after" : "Followed by"}{" "}
-                    <Link href={`/show/${e.node.id}`} className="font-bold underline underline-offset-4">{titleOf(e.node.title)}</Link>
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
+        </div>
+
+        <div className="min-w-0">
+          <h1 className={`break-words ${title.length > 34 ? "text-[clamp(32px,4vw,60px)]" : "text-[clamp(40px,6vw,92px)]"}`}>{title}</h1>
+          {names.length > 0 && <p className="mt-4 text-[19px] font-bold">{names.join(" / ")}</p>}
+
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <PlayButton media={media} />
+            <button onClick={() => toggleWatchLater(infoOf(media))} aria-pressed={saved} className="btn btn-line">
+              <Icon name={saved ? "tick" : "plus"} className="-ml-1 h-6 w-6" />
+              {saved ? "In my list" : "Add to my list"}
+            </button>
+            <AudioChoice />
+          </div>
+
+          {synopsis && (
+            <div className="mt-9 max-w-[64ch] text-[18px] leading-relaxed">
+              <p className={expanded ? "" : "line-clamp-5"}>{synopsis}</p>
+              {synopsis.length > 340 && (
+                <button onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="more">
+                  {expanded ? "Show less" : "Read more"}
+                </button>
+              )}
+            </div>
+          )}
+
+          <dl className="mt-10 grid grid-cols-2 border-t-[3px] border-ink sm:flex sm:justify-between sm:gap-8">
+            {facts.map(([name, value]) => (
+              <div key={name} className="py-4 pr-4">
+                <dt className="text-[15px] text-soft">{name}</dt>
+                <dd className="mt-0.5 text-[18px] font-bold">{value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {media.genres?.map((g) => (
+              <Link key={g} href={`/search?genre=${encodeURIComponent(g)}`} className="tag">{g}</Link>
+            ))}
+          </div>
+
+          <WatchOrder media={media} />
         </div>
       </div>
 
-      <section className="wrap mt-20">
-        <h2 className="mb-6 text-[32px]">Episodes</h2>
+      <section className="wrap mt-24">
+        <h2 className="mb-8">Episodes</h2>
         <Episodes key={id} media={media} scraped={scraped} />
       </section>
-    </div>
+    </>
   );
 }

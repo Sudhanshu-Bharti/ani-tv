@@ -31,13 +31,17 @@ type Show struct {
 }
 
 type Stream struct {
+	// The server it plays from.
+	Host    string `json:"host"`
 	Quality string `json:"quality"`
-	URL     string `json:"url"`
-	Referer string `json:"referer"`
-	Origin  string `json:"origin"`
-	HLS     bool   `json:"hls"`
-	Audio   string `json:"audio"`
-	Sub     string `json:"sub"`
+	// Every height on offer, tallest first.
+	Qualities []string `json:"qualities"`
+	URL       string   `json:"url"`
+	Referer   string   `json:"referer"`
+	Origin    string   `json:"origin"`
+	HLS       bool     `json:"hls"`
+	Audio     string   `json:"audio"`
+	Sub       string   `json:"sub"`
 }
 
 type Episode struct {
@@ -123,6 +127,7 @@ func Search(ctx context.Context, q string) ([]Show, error) {
 }
 
 type link struct {
+	provider             string // the network it comes from; one network has several servers
 	quality              string
 	url, referer, origin string
 	hls                  bool
@@ -130,10 +135,14 @@ type link struct {
 }
 
 func (l link) height() int { n, _ := strconv.Atoi(l.quality); return n }
+func (l link) host() string {
+	return strings.TrimPrefix(strings.TrimPrefix(hostRe.FindString(l.url), "https://"), "http://")
+}
 
 var (
 	splitObjRe = regexp.MustCompile(`\}\s*,\s*\{`)
 	englishSub = regexp.MustCompile(`language:"en(-[^"]+|g)?"|language:"[Ee]nglish"|label:"[Ee]nglish`)
+	signsRe    = regexp.MustCompile(`label:"[^"]*(?i:signs|songs)`)
 	defaultRe  = regexp.MustCompile(`[,{]default:true[,}]`)
 	fileRe     = regexp.MustCompile(`.*file:"([^"]*)"`)
 	subVarRe   = regexp.MustCompile(`subtitles:([a-z])[,}]`)
@@ -146,14 +155,22 @@ var (
 	qualityRe  = regexp.MustCompile(`.*quality:"([^"]+)"`)
 )
 
+// englishFile picks a track with the dialogue over one that only translates signs, then the default one.
 func englishFile(entries []string) string {
-	pick := ""
+	pick, best := "", -1
 	for _, e := range entries {
 		if !englishSub.MatchString(e) {
 			continue
 		}
-		if pick == "" || defaultRe.MatchString(e) {
-			pick = e
+		score := 0
+		if !signsRe.MatchString(e) {
+			score += 2
+		}
+		if defaultRe.MatchString(e) {
+			score++
+		}
+		if score > best {
+			pick, best = e, score
 		}
 	}
 	if m := fileRe.FindStringSubmatch(pick); m != nil {
@@ -209,6 +226,7 @@ func trackLinks(ctx context.Context, chunk, hoisted string) []link {
 		if i == 0 {
 			continue
 		}
+		provider, _, _ := strings.Cut(prov, `"`)
 		sub := englishFile(splitObjRe.Split(prov, -1))
 		if sub == "" {
 			if v := subVarRe.FindStringSubmatch(prov); v != nil {
@@ -219,7 +237,7 @@ func trackLinks(ctx context.Context, chunk, hoisted string) []link {
 			if j == 0 || strings.HasPrefix(srv, `"`) {
 				continue
 			}
-			base := link{sub: sub}
+			base := link{provider: provider, sub: sub}
 			if m := refererRe.FindStringSubmatch(srv); m != nil {
 				base.referer = m[1]
 			}
@@ -235,11 +253,14 @@ func trackLinks(ctx context.Context, chunk, hoisted string) []link {
 					continue
 				}
 				f := formatRe.FindStringSubmatch(s)
+				if f == nil {
+					continue // a web page with a player in it, not a video
+				}
 				b := base
 				if q := qualityRe.FindStringSubmatch(s); q != nil {
 					b.quality = q[1]
 				}
-				jobs = append(jobs, job{b, u[1], f != nil && strings.Contains(f[1], "hls")})
+				jobs = append(jobs, job{b, u[1], strings.Contains(f[1], "hls")})
 			}
 		}
 	}
@@ -351,9 +372,13 @@ func variants(pl, plURL string, base link) []link {
 
 func pick(ls []link, quality string) link {
 	l := ls[0]
-	if q := strings.TrimSuffix(quality, "p"); quality != "best" {
-		if i := slices.IndexFunc(ls, func(l link) bool { return l.quality == q }); i >= 0 {
-			l = ls[i]
+	// The closest size, not the best: someone who asked for 360p may not have the bandwidth for 1080p.
+	if want, err := strconv.Atoi(strings.TrimSuffix(quality, "p")); err == nil {
+		off := func(l link) int { return max(l.height()-want, want-l.height()) }
+		for _, o := range ls {
+			if o.height() > 0 && (l.height() == 0 || off(o) < off(l)) {
+				l = o
+			}
 		}
 	}
 	if l.sub == "" {
@@ -364,7 +389,24 @@ func pick(ls []link, quality string) link {
 	return l
 }
 
-func Resolve(ctx context.Context, anilistID, ep int, q, quality string, dub bool) (Stream, error) {
+// avoid drops servers that have failed and puts the networks they aren't on first.
+func avoid(ls []link, failed []string) []link {
+	var bad []string
+	ls = slices.DeleteFunc(ls, func(l link) bool {
+		if !slices.Contains(failed, l.host()) {
+			return false
+		}
+		bad = append(bad, l.provider)
+		return true
+	})
+	slices.SortStableFunc(ls, func(a, b link) int {
+		return cmp.Compare(slices.Index(bad, a.provider), -1) - cmp.Compare(slices.Index(bad, b.provider), -1)
+	})
+	return ls
+}
+
+// Resolve finds a stream for an episode, on a server that isn't one of failed.
+func Resolve(ctx context.Context, anilistID, ep int, q, quality string, dub bool, failed []string) (Stream, error) {
 	shows, err := Search(ctx, q)
 	if err != nil {
 		return Stream{}, err
@@ -377,9 +419,19 @@ func Resolve(ctx context.Context, anilistID, ep int, q, quality string, dub bool
 	if err != nil {
 		return Stream{}, err
 	}
+	if ls = avoid(ls, failed); len(ls) == 0 {
+		return Stream{}, errors.New("miruro: every server for this episode failed")
+	}
 	l := pick(ls, quality)
+	var heights []string
+	for _, o := range ls {
+		if o.height() > 0 && !slices.Contains(heights, o.quality) {
+			heights = append(heights, o.quality)
+		}
+	}
 	return Stream{
-		Quality: l.quality,
+		Host:    l.host(),
+		Quality: l.quality, Qualities: heights,
 		URL:     l.url,
 		Referer: l.referer,
 		Origin:  l.origin,

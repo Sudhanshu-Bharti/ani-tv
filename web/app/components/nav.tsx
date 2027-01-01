@@ -3,64 +3,71 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { skyAt, type Sky } from "../lib/sky";
+import { lightsOn } from "../lib/lights";
+import { useNewEpisodes } from "../lib/use-new";
+import { Icon } from "./typicon";
+import { DimpleSwitch } from "./opensourceui/dimple-switch";
 
-const LINKS = [
-  { href: "/", label: "Home" },
-  { href: "/search", label: "Browse" },
-  { href: "/list", label: "My list" },
-];
+const ANIME_LINKS = [
+  { href: "/", label: "Shelf", icon: "home" },
+  { href: "/search", label: "Browse", icon: "zoom" },
+  { href: "/list", label: "My list", icon: "list" },
+] as const;
+
+const HANIME_LINKS = [
+  { href: "/hanime", label: "Home", icon: "home" },
+  { href: "/hanime/browse", label: "Browse", icon: "zoom" },
+] as const;
 
 export function Nav() {
   const path = usePathname();
-  const watching = path.startsWith("/watch/");
-  const [clock, setClock] = useState<Sky>("day");
-  const [picked, setPicked] = useState<Sky | null>(null);
-  const sky = picked ?? clock;
-  const night = sky === "late" || sky === "deep";
+  const cinema = path.startsWith("/watch/");
+  const isHanime = path.startsWith("/hanime");
+  const fresh = useNewEpisodes().length;
+  const [lights, setLights] = useState(true);
+  const LINKS = isHanime ? HANIME_LINKS : ANIME_LINKS;
 
+  useEffect(() => setLights(lightsOn()), []);
   useEffect(() => {
-    const tick = () => setClock(skyAt(new Date().getHours()));
-    tick();
-    const timer = setInterval(tick, 60_000);
-    return () => clearInterval(timer);
-  }, []);
+    document.documentElement.toggleAttribute("data-cinema", cinema);
+  }, [cinema]);
 
-  useEffect(() => {
-    document.documentElement.dataset.sky = watching ? "deep" : (picked ?? skyAt(new Date().getHours()));
-  }, [watching, picked, clock]);
+  const flip = (on: boolean) => {
+    setLights(on);
+    document.documentElement.dataset.lights = on ? "on" : "off";
+    try {
+      localStorage.setItem("ani-tv-lights", on ? "on" : "off");
+    } catch {} // storage blocked: it lasts until the page reloads
+  };
 
   return (
-    <header className="wrap flex h-20 items-center gap-6 sm:gap-8">
-      <Link href="/" className="mr-auto flex items-center gap-2.5 text-[22px] font-bold tracking-tight">
-        <svg viewBox="0 0 32 32" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
-          <path d="M10 3l6 7 6-7" />
-          <rect x="3" y="10.5" width="26" height="18" rx="6" />
-        </svg>
-        ani-tv
-      </Link>
-      <nav className="flex items-center gap-5 text-[17px] sm:gap-8">
+    <header className={`wrap flex h-[60px] shrink-0 items-center gap-5 sm:h-[72px] sm:gap-9 sideways:h-14 ${cinema ? "sideways:hidden" : ""}`}>
+      <div className="mr-auto flex items-center gap-3">
+        <Link href={isHanime ? "/hanime" : "/"} className="py-2 font-title text-[24px] tracking-[-0.04em] sm:text-[28px]">ani-tv</Link>
+        <Link
+          href={isHanime ? "/" : "/hanime"}
+          className="rounded-full bg-ink/10 px-3 py-1 text-[13px] font-bold tracking-wide uppercase transition-colors hover:bg-ink/20"
+        >
+          {isHanime ? "Anime" : "18+"}
+        </Link>
+      </div>
+      <nav className="menu text-[17px] font-bold sm:flex sm:items-center sm:gap-9" aria-label="Main">
         {LINKS.map((l) => (
           <Link
             key={l.href}
             href={l.href}
             aria-current={path === l.href ? "page" : undefined}
-            className={`py-2 decoration-2 underline-offset-[6px] hover:underline aria-[current=page]:font-bold aria-[current=page]:underline ${l.href === "/" ? "max-sm:hidden" : ""}`}
+            className="decoration-[3px] underline-offset-[7px] sm:py-2.5 sm:hover:underline sm:aria-[current=page]:underline"
           >
+            <Icon name={l.icon} className={`h-[22px] w-[22px] sm:-mt-1 sm:mr-1 ${l.icon === "zoom" ? "sm:inline" : "sm:hidden"}`} />
             {l.label}
+            {l.href === "/list" && fresh > 0 && (
+              <span className="badge"><span className="sr-only">, </span>{fresh}<span className="sr-only"> new</span></span>
+            )}
           </Link>
         ))}
       </nav>
-      {!watching && (
-        <button
-          onClick={() => setPicked(night ? "day" : "deep")}
-          aria-label={night ? "Switch to day" : "Switch to night"}
-          title={night ? "Switch to day" : "Switch to night"}
-          className="grid h-11 w-11 place-items-center rounded-full hover:bg-wash"
-        >
-          <span className="h-7 w-7 rounded-full bg-disc" />
-        </button>
-      )}
+      {!cinema && <DimpleSwitch checked={lights} onCheckedChange={flip} label="Shop lights" />}
     </header>
   );
 }

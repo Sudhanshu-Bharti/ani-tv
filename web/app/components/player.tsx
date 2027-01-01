@@ -1,27 +1,81 @@
 "use client";
 
-import { useEffect, useRef, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import Link from "next/link";
+import { Icon } from "./typicon";
+import { useRouter } from "next/navigation";
 import Hls from "hls.js";
+import {
+  MediaAirplayButton,
+  MediaCaptionsButton,
+  MediaControlBar,
+  MediaController,
+  MediaFullscreenButton,
+  MediaLoadingIndicator,
+  MediaMuteButton,
+  MediaPipButton,
+  MediaPlayButton,
+  MediaPlaybackRateButton,
+  MediaSeekBackwardButton,
+  MediaSeekForwardButton,
+  MediaTimeDisplay,
+  MediaTimeRange,
+  MediaVolumeRange,
+} from "media-chrome/react";
+import { AudioChoice, Picker } from "./ui";
 
 interface PlayerProps {
-  src: string;
+  /** Empty while an episode is being found: the controls stay up, so sub/dub and fullscreen do too. */
+  src?: string;
   subtitles?: string;
-  startAt?: number;
+  dub: boolean;
+  quality?: string;
+  qualities: string[];
+  onQuality: (quality: string) => void;
+  /** The second to start this stream from. */
+  startAt: number;
+  title: string;
+  previous?: string;
+  next?: string;
+  nextTitle: string;
+  /** Start the next episode by itself when this one ends. */
+  autoplay: boolean;
   onProgress: (pos: number, dur: number) => void;
-  onEnded: () => void;
-  onError: (retryable: boolean) => void;
+  /** Close enough to the end to count as watched. */
+  onWatched: () => void;
+  onError: () => void;
+  /** Covers the picture while there is none. */
+  children?: ReactNode;
 }
 
-export function Player({ src, subtitles, startAt, onProgress, onEnded, onError }: PlayerProps) {
+// About 7 seconds of retries, then the page moves to another server. The default holds on for half a minute.
+const PATIENCE = {
+  default: {
+    maxTimeToFirstByteMs: 10_000,
+    maxLoadTimeMs: 60_000,
+    timeoutRetry: { maxNumRetry: 1, retryDelayMs: 0, maxRetryDelayMs: 0 },
+    errorRetry: { maxNumRetry: 3, retryDelayMs: 1000, maxRetryDelayMs: 4000 },
+  },
+};
+
+export function Player({ src, subtitles, dub, quality, qualities, onQuality, startAt, title, previous, next, nextTitle, autoplay, onProgress, onWatched, onError, children }: PlayerProps) {
+  const [controller, setController] = useState<ComponentRef<typeof MediaController> | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const hlsRef = useRef<Hls | null>(null);
+  const waking = useRef(false);
+  const [full, setFull] = useState(false);
+  // The stream that ran out, not a yes or no: a new episode has a new stream, so its countdown can't carry over.
+  const [ended, setEnded] = useState<string>();
+  const over = !!src && ended === src;
   const lastReport = useRef(0);
-  const sought = useRef(false);
-  // Read through refs: both change while playing, and neither may restart the stream.
+  // Read through refs: these change while playing, and none may restart the stream.
   const startRef = useRef(startAt);
   startRef.current = startAt;
   const errorRef = useRef(onError);
   errorRef.current = onError;
+  const progressRef = useRef(onProgress);
+  useEffect(() => {
+    progressRef.current = onProgress;
+  }, [onProgress]);
 
   const handleTimeUpdate = useCallback(() => {
     const v = videoRef.current;
@@ -32,55 +86,52 @@ export function Player({ src, subtitles, startAt, onProgress, onEnded, onError }
       onProgress(v.currentTime, v.duration);
     }
     if (v.currentTime / v.duration > 0.9) {
-      onEnded();
+      onWatched();
     }
-  }, [onProgress, onEnded]);
+  }, [onProgress, onWatched]);
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || !src) return;
 
-    sought.current = false;
     lastReport.current = Date.now();
     const start = startRef.current;
+    const report = progressRef.current; // this episode's, even once the next one has begun
+    const leave = () => {
+      if (video.duration && video.currentTime > 0) report(video.currentTime, video.duration);
+      video.defaultPlaybackRate = video.playbackRate; // or the next stream starts at 1x again
+    };
 
     if (Hls.isSupported()) {
-      const hls = new Hls({ enableWorker: true });
-      hlsRef.current = hls;
+      const hls = new Hls({ enableWorker: true, startPosition: start || -1, fragLoadPolicy: PATIENCE });
       hls.loadSource(src);
       hls.attachMedia(video);
-
-      hls.on(Hls.Events.FRAG_LOADED, () => {
-        if (!sought.current && start && start > 5) {
-          video.currentTime = start - 5;
-          sought.current = true;
-        }
-      });
 
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         video.play().catch(() => {});
       });
 
       hls.on(Hls.Events.ERROR, (_, data) => {
-        if (data.fatal) {
-          errorRef.current(data.type === Hls.ErrorTypes.NETWORK_ERROR);
-        }
+        if (data.fatal) errorRef.current();
       });
 
       return () => {
+        leave();
         hls.destroy();
-        hlsRef.current = null;
       };
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = src;
       const onMeta = () => {
-        if (start && start > 5) {
-          video.currentTime = start - 5;
-        }
+        if (start) video.currentTime = start;
         video.play().catch(() => {});
       };
       video.addEventListener("loadedmetadata", onMeta);
-      return () => video.removeEventListener("loadedmetadata", onMeta);
+      return () => {
+        leave();
+        video.removeEventListener("loadedmetadata", onMeta);
+        video.removeAttribute("src");
+        video.load();
+      };
     }
   }, [src]);
 
@@ -88,43 +139,141 @@ export function Player({ src, subtitles, startAt, onProgress, onEnded, onError }
     const video = videoRef.current;
     if (!video) return;
     video.addEventListener("timeupdate", handleTimeUpdate);
-    video.addEventListener("ended", onEnded);
-    return () => {
-      video.removeEventListener("timeupdate", handleTimeUpdate);
-      video.removeEventListener("ended", onEnded);
-    };
-  }, [handleTimeUpdate, onEnded]);
+    return () => video.removeEventListener("timeupdate", handleTimeUpdate);
+  }, [handleTimeUpdate]);
 
   useEffect(() => {
+    // The controller answers keys pressed inside it; pass on the ones pressed with nothing focused.
     const handleKey = (e: KeyboardEvent) => {
-      const v = videoRef.current;
-      if (!v || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.target instanceof Element && e.target.closest("a, button, input, select")) return;
-      switch (e.key) {
-        case " ":
-          e.preventDefault();
-          v.paused ? v.play() : v.pause();
-          break;
-        case "ArrowLeft":
-          e.preventDefault();
-          v.currentTime = Math.max(0, v.currentTime - 10);
-          break;
-        case "ArrowRight":
-          e.preventDefault();
-          v.currentTime = Math.min(v.duration || 0, v.currentTime + 10);
-          break;
-        case "f":
-          document.fullscreenElement ? document.exitFullscreen() : v.requestFullscreen();
-          break;
-      }
+      if (e.target !== document.body || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ([" ", "ArrowLeft", "ArrowRight"].includes(e.key)) e.preventDefault();
+      controller?.keyboardShortcutHandler(e);
+    };
+    // Phones don't turn a custom player sideways by themselves. Only Android can be asked to.
+    const handleFullscreen = () => {
+      const orientation = screen.orientation as ScreenOrientation & { lock?: (to: "landscape") => Promise<void> };
+      setFull(!!document.fullscreenElement);
+      if (document.fullscreenElement) orientation?.lock?.("landscape").catch(() => {});
     };
     window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, []);
+    document.addEventListener("fullscreenchange", handleFullscreen);
+    return () => {
+      window.removeEventListener("keydown", handleKey);
+      document.removeEventListener("fullscreenchange", handleFullscreen);
+    };
+  }, [controller]);
 
   return (
-    <video ref={videoRef} controls playsInline className="absolute inset-0 h-full w-full bg-black">
-      {subtitles && <track kind="subtitles" src={subtitles} srcLang="en" label="English" default />}
-    </video>
+    <MediaController
+      ref={setController}
+      hotkeys="noarrowup noarrowdown"
+      autohide="3"
+      tabIndex={-1}
+      className="player"
+      // The tap that brings hidden controls back would otherwise go on to press the one under the finger.
+      onPointerDownCapture={(e) => {
+        const inList = (e.target as Element).closest("[role=listbox]"); // stays up when the controls go
+        waking.current = e.pointerType === "touch" && !inList && e.currentTarget.matches("[userinactive]:not([mediapaused])");
+      }}
+      onTouchEnd={(e) => waking.current && e.preventDefault()}
+    >
+      <video
+        ref={videoRef}
+        slot="media"
+        playsInline
+        tabIndex={-1}
+        onEnded={() => {
+          onWatched();
+          setEnded(src);
+        }}
+        onSeeking={() => setEnded(undefined)}
+        onPlay={() => setEnded(undefined)}
+      >
+        {src && subtitles && <track key={subtitles} kind="subtitles" src={subtitles} srcLang="en" label="English" default={!dub} />}
+      </video>
+      {children && (
+        <div slot="top-chrome" {...{ noautohide: "" }} className="absolute inset-0">
+          {children}
+        </div>
+      )}
+
+      {over && next && (
+        <div slot="top-chrome" className="absolute inset-0">
+          <UpNext href={next} title={nextTitle} autoplay={autoplay} onCancel={() => setEnded(undefined)} />
+        </div>
+      )}
+
+      <div slot="top-chrome" className="player-top">
+        <p className="player-title">{title}</p>
+        {src && subtitles && <MediaCaptionsButton noTooltip />}
+        <MediaPlaybackRateButton rates={[1, 1.25, 1.5, 2]} noTooltip />
+        {quality && qualities.length > 1 && (
+          <Picker label="Quality" options={qualities.map((q) => ({ value: q, label: `${q}p` }))} value={quality} onChange={onQuality} container={full ? controller : undefined} />
+        )}
+        <AudioChoice />
+      </div>
+
+      <MediaLoadingIndicator slot="centered-chrome" {...{ noautohide: "" }} className="absolute" />
+      {src && !over && (
+        <div slot="centered-chrome" className="player-touch">
+          <MediaSeekBackwardButton seekOffset={10} noTooltip />
+          <MediaPlayButton noTooltip />
+          <MediaSeekForwardButton seekOffset={10} noTooltip />
+        </div>
+      )}
+
+      <div className="player-bottom">
+        {src && <MediaTimeRange />}
+        <MediaControlBar>
+          <MediaPlayButton className="player-mouse" />
+          <MediaSeekBackwardButton seekOffset={10} className="player-mouse" />
+          <MediaSeekForwardButton seekOffset={10} className="player-mouse" />
+          {previous && <SkipLink href={previous} label="Previous episode" back />}
+          {next && <SkipLink href={next} label="Next episode" />}
+          <MediaMuteButton className="player-mouse" />
+          <MediaVolumeRange className="player-mouse" />
+          {src && <MediaTimeDisplay showDuration />}
+          <span className="grow" />
+          <MediaAirplayButton />
+          <MediaPipButton className="player-mouse" />
+          <MediaFullscreenButton />
+        </MediaControlBar>
+      </div>
+    </MediaController>
+  );
+}
+
+const WAIT = 8;
+
+function UpNext({ href, title, autoplay, onCancel }: { href: string; title: string; autoplay: boolean; onCancel: () => void }) {
+  const router = useRouter();
+  const [left, setLeft] = useState(WAIT);
+
+  useEffect(() => {
+    if (!autoplay) return;
+    if (left === 0) return router.push(href);
+    const timer = setTimeout(() => setLeft(left - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [autoplay, left, href, router]);
+
+  return (
+    <div className="player-panel">
+      <p className="text-[15px] font-bold sm:text-[18px]" aria-hidden={autoplay}>{autoplay ? `Next episode in ${left}` : "Next episode"}</p>
+      <p className="player-say line-clamp-2" role="status">{title}</p>
+      <div className="flex flex-wrap justify-center gap-3">
+        <Link href={href} className="btn"><Icon name="play" className="-ml-2 h-7 w-7" />Play now</Link>
+        <button onClick={onCancel} className="btn btn-line">{autoplay ? "Cancel" : "Close"}</button>
+      </div>
+    </div>
+  );
+}
+
+function SkipLink({ href, label, back }: { href: string; label: string; back?: boolean }) {
+  return (
+    <Link href={href} aria-label={label} title={label} className="player-skip">
+      <svg viewBox="0 0 24 24" className={`h-6 w-6 ${back ? "-scale-x-100" : ""}`} fill="currentColor" aria-hidden>
+        <path d="M5 5v14l10-7zM16.5 5H19v14h-2.5z" />
+      </svg>
+    </Link>
   );
 }

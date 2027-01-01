@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -30,7 +31,9 @@ func New(cacheDir string) *Client {
 	}
 }
 
-const fields = `id title{romaji english} description episodes averageScore genres status season seasonYear coverImage{large extraLarge color} bannerImage nextAiringEpisode{episode airingAt}`
+var ErrNotFound = errors.New("anilist: not found")
+
+const fields = `id title{romaji english native} description episodes averageScore genres status season seasonYear coverImage{large extraLarge color} bannerImage nextAiringEpisode{episode airingAt}`
 
 const (
 	ttlList   = 6 * time.Hour
@@ -44,14 +47,14 @@ func (c *Client) Trending(ctx context.Context) ([]Media, error) {
 }
 
 func (c *Client) Search(ctx context.Context, s string) ([]Media, error) {
-	return c.Browse(ctx, s, "", "", 0)
+	return c.Browse(ctx, s, "", "", 0, 1)
 }
 
-func (c *Client) Browse(ctx context.Context, title, genre, season string, year int) ([]Media, error) {
-	q := `query($q:String,$g:String,$s:MediaSeason,$y:Int,$sort:[MediaSort]){Page(perPage:20){media(search:$q,genre:$g,season:$s,seasonYear:$y,sort:$sort,type:ANIME,isAdult:false){` + fields + `}}}`
-	vars := map[string]any{"sort": []string{"POPULARITY_DESC"}}
+func (c *Client) Browse(ctx context.Context, title, genre, season string, year, page int) ([]Media, error) {
+	q := `query($q:String,$g:String,$s:MediaSeason,$y:Int,$p:Int){Page(page:$p,perPage:24){media(search:$q,genre:$g,season:$s,seasonYear:$y,sort:POPULARITY_DESC,type:ANIME,isAdult:false){` + fields + `}}}`
+	vars := map[string]any{"p": max(page, 1)}
 	if title != "" {
-		vars["q"], vars["sort"] = title, []string{"SEARCH_MATCH"}
+		vars["q"] = title
 	}
 	if genre != "" {
 		vars["g"] = genre
@@ -71,7 +74,7 @@ func (c *Client) Popular(ctx context.Context, season string, year int) ([]Media,
 }
 
 func (c *Client) Get(ctx context.Context, id int) (Media, error) {
-	q := `query($id:Int){Media(id:$id,type:ANIME){` + fields + ` streamingEpisodes{title thumbnail} relations{edges{relationType node{id type format title{romaji english}}}}}}`
+	q := `query($id:Int){Media(id:$id,type:ANIME){` + fields + ` streamingEpisodes{title thumbnail} relations{edges{relationType node{id type format status episodes seasonYear title{romaji english} coverImage{large extraLarge color} nextAiringEpisode{episode airingAt}}}}}}`
 	var out struct {
 		Data struct{ Media Media } `json:"data"`
 	}
@@ -143,6 +146,9 @@ func (c *Client) fetch(ctx context.Context, body []byte) ([]byte, error) {
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
 		return nil, err
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, ErrNotFound
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("anilist: HTTP %d", resp.StatusCode)

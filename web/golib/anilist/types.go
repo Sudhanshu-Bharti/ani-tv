@@ -6,29 +6,34 @@ import (
 	"time"
 )
 
+type Cover struct {
+	Large      string `json:"large"`
+	ExtraLarge string `json:"extraLarge"`
+	Color      string `json:"color"`
+}
+
+type Airing struct {
+	Episode  int   `json:"episode"`
+	AiringAt int64 `json:"airingAt"`
+}
+
 type Media struct {
 	ID    int `json:"id"`
 	Title struct {
 		Romaji  string `json:"romaji"`
 		English string `json:"english"`
+		Native  string `json:"native"`
 	} `json:"title"`
-	Description  string   `json:"description"`
-	Episodes     int      `json:"episodes"`
-	AverageScore int      `json:"averageScore"`
-	Genres       []string `json:"genres"`
-	Status       string   `json:"status"`
-	Season       string   `json:"season"`
-	SeasonYear   int      `json:"seasonYear"`
-	CoverImage   struct {
-		Large      string `json:"large"`
-		ExtraLarge string `json:"extraLarge"`
-		Color      string `json:"color"`
-	} `json:"coverImage"`
-	BannerImage       string `json:"bannerImage"`
-	NextAiringEpisode *struct {
-		Episode  int   `json:"episode"`
-		AiringAt int64 `json:"airingAt"`
-	} `json:"nextAiringEpisode"`
+	Description       string             `json:"description"`
+	Episodes          int                `json:"episodes"`
+	AverageScore      int                `json:"averageScore"`
+	Genres            []string           `json:"genres"`
+	Status            string             `json:"status"`
+	Season            string             `json:"season"`
+	SeasonYear        int                `json:"seasonYear"`
+	CoverImage        Cover              `json:"coverImage"`
+	BannerImage       string             `json:"bannerImage"`
+	NextAiringEpisode *Airing            `json:"nextAiringEpisode"`
 	StreamingEpisodes []StreamingEpisode `json:"streamingEpisodes"`
 	Relations         struct {
 		Edges []struct {
@@ -46,6 +51,11 @@ type Related struct {
 		Romaji  string `json:"romaji"`
 		English string `json:"english"`
 	} `json:"title"`
+	Status            string  `json:"status"`
+	Episodes          int     `json:"episodes"`
+	SeasonYear        int     `json:"seasonYear"`
+	CoverImage        Cover   `json:"coverImage"`
+	NextAiringEpisode *Airing `json:"nextAiringEpisode"`
 }
 
 func (r Related) Name() string {

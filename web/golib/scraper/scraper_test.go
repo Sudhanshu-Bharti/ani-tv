@@ -130,6 +130,46 @@ func TestProxyHandler_separateAudio(t *testing.T) {
 	}
 }
 
+func TestPick(t *testing.T) {
+	ls := []link{{quality: "default"}, {quality: "1080"}, {quality: "720", url: "bare"}, {quality: "720", url: "subbed", sub: "s"}, {quality: "480"}}
+	for asked, want := range map[string]string{"best": "default", "1080": "1080", "360": "480", "540": "480", "800p": "720"} {
+		if got := pick(ls, asked); got.quality != want {
+			t.Errorf("asked for %s: got %s, want %s", asked, got.quality, want)
+		}
+	}
+	if got := pick(ls, "720"); got.url != "subbed" {
+		t.Errorf("got the 720p stream without subtitles")
+	}
+	if got := pick(ls[:1], "360"); got.quality != "default" {
+		t.Errorf("got %q when only an unnamed size exists", got.quality)
+	}
+}
+
+func TestAvoid(t *testing.T) {
+	ls := func() []link {
+		return []link{
+			{provider: "sun", quality: "1080", url: "https://a.top/x"}, {provider: "sun", quality: "1080", url: "https://b.top/x"},
+			{provider: "bee", quality: "1080", url: "https://c.top/x"}, {provider: "hop", quality: "720", url: "https://d.com/x"},
+		}
+	}
+	for _, c := range []struct {
+		failed []string
+		want   string
+	}{
+		{nil, "a.top"},
+		{[]string{"a.top"}, "c.top"}, // another network, rather than the same one's next server
+		{[]string{"a.top", "c.top"}, "b.top"},
+		{[]string{"a.top", "b.top", "c.top"}, "d.com"},
+	} {
+		if got := pick(avoid(ls(), c.failed), "1080").host(); got != c.want {
+			t.Errorf("after %v failed: got %s, want %s", c.failed, got, c.want)
+		}
+	}
+	if left := avoid(ls(), []string{"a.top", "b.top", "c.top", "d.com"}); len(left) != 0 {
+		t.Errorf("got %v with nothing left", left)
+	}
+}
+
 func TestToVTT(t *testing.T) {
 	got := toVTT("\ufeff1\n00:00:05,172 --> 00:00:07,374\nWell, 1,000 years ago\n")
 	want := "WEBVTT\n\n1\n00:00:05.172 --> 00:00:07.374\nWell, 1,000 years ago\n"
@@ -138,5 +178,67 @@ func TestToVTT(t *testing.T) {
 	}
 	if vtt := "WEBVTT\n\n00:05.000 --> 00:06.000\nHi\n"; toVTT(vtt) != vtt {
 		t.Fatal("WebVTT must pass through unchanged")
+	}
+}
+
+func TestToVTT_repeats(t *testing.T) {
+	got := toVTT("WEBVTT\n\nSTYLE\n::cue { color: red }\n\n" +
+		"1\n00:00:23.290 --> 00:00:23.330 line:10%\nBenri\n\n" +
+		"2\n00:00:23.330 --> 00:00:24.080\nHurray!\n\n" +
+		"3\n00:00:23.330 --> 00:00:23.370 line:10%\nBenri\n\n" +
+		"4\n00:00:30.000 --> 00:00:31.000\nBenri\n")
+	want := "WEBVTT\n\nSTYLE\n::cue { color: red }\n\n" +
+		"1\n00:00:23.290 --> 00:00:23.370 line:10%\nBenri\n\n" +
+		"2\n00:00:23.330 --> 00:00:24.080\nHurray!\n\n" +
+		"4\n00:00:30.000 --> 00:00:31.000\nBenri\n"
+	if got != want {
+		t.Fatalf("got %s", got)
+	}
+}
+
+func TestToVTT_ass(t *testing.T) {
+	got := toVTT(`[Script Info]
+[V4+ Styles]
+Format: Name, Fontname, Italic, Alignment
+Style: Default,Arial,0,2
+Style: Thought,Arial,-1,2
+Style: Sign,Arial,0,8
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:09.00,0:00:10.00,Thought,,0,0,0,,Later
+Dialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,{\blur2}Well, yes{\i1}\N\N<now> & then
+Dialogue: 0,0:00:04.00,0:00:04.04,Sign,,0,0,0,,{\pos(1,2)}Inn
+Dialogue: 1,0:00:04.04,0:00:04.08,Sign,,0,0,0,,{\pos(1,3)}Inn
+Dialogue: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,{\an8}Up here
+Dialogue: 0,0:00:07.00,0:00:08.00,Sign,,0,0,0,,{\p1}m 0 0 l 9 9
+`)
+	want := `WEBVTT
+
+00:00:01.500 --> 00:00:03.000
+Well, yes
+&lt;now&gt; &amp; then
+
+00:00:04.000 --> 00:00:04.080 line:5%
+Inn
+
+00:00:05.000 --> 00:00:06.000 line:5%
+Up here
+
+00:00:09.000 --> 00:00:10.000
+<i>Later</i>
+`
+	if got != want {
+		t.Fatalf("got %s", got)
+	}
+}
+
+func TestEnglishFile(t *testing.T) {
+	got := englishFile([]string{
+		`{language:"en",label:"English (Episode Name & Signs)",file:"signs",default:true}`,
+		`{language:"es",label:"Spanish",file:"es",default:false}`,
+		`{language:"en",label:"English (Full Subtitles)",file:"full",default:false}`,
+	})
+	if got != "full" {
+		t.Fatalf("got %q", got)
 	}
 }

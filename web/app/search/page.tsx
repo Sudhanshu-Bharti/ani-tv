@@ -1,34 +1,47 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Media } from "../lib/types";
+import { GENRES } from "../lib/genres";
+import { getJSON, peek, remember } from "../lib/media";
 import { recentSeasons } from "../lib/seasons";
+import { useRoom } from "../lib/use-room";
 import { MediaPoster, PosterGhosts } from "../components/poster";
+import { TabTitle } from "../components/tab-title";
+import { Choice, Picker } from "../components/ui";
 
-const GENRES = [
-  "Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy",
-  "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological",
-  "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural",
-];
+const PAGE = 24; // as many as one request returns
+const urlOf = (qs: string, page: number) => `/api/search?${new URLSearchParams([...new URLSearchParams(qs), ["page", `${page}`]])}`;
+
+/** Every page of these results this tab has already loaded. */
+function loaded(qs: string) {
+  const pages: Media[][] = [];
+  for (let ms; (ms = peek<Media[]>(urlOf(qs, pages.length + 1))); ) pages.push(ms);
+  return pages.length ? pages : null;
+}
+
+const GENRE_OPTIONS = GENRES.map((g) => ({ value: g, label: g }));
 
 export default function SearchPage() {
   return (
-    <Suspense>
-      <Browse />
-    </Suspense>
+    <>
+      <TabTitle name="Browse" />
+      <Suspense>
+        <Browse />
+      </Suspense>
+    </>
   );
 }
 
 function Browse() {
   const params = useSearchParams();
-  const seasons = recentSeasons();
   const [query, setQuery] = useState(params.get("q") || "");
   const [genre, setGenre] = useState(params.get("genre") || "");
   const [when, setWhen] = useState(params.get("season") ? `${params.get("season")} ${params.get("year")}` : "");
-  const [results, setResults] = useState<Media[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  useRoom();
 
   const q = query.trim();
   const search = new URLSearchParams();
@@ -40,26 +53,51 @@ function Browse() {
     search.set("year", year);
   }
   const qs = search.toString();
+  const [pages, setPages] = useState(() => loaded(qs));
+  const [more, setMore] = useState<"" | "loading" | "failed">("");
+  const shown = useRef(qs);
+  const field = useRef<HTMLInputElement>(null);
+  const results = pages && [...new Map(pages.flat().map((m) => [m.id, m])).values()];
+
+  // Ready to type straight away, except on touch screens, where it would throw the keyboard up.
+  useEffect(() => {
+    if (!location.search && matchMedia("(hover: hover)").matches) field.current?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
-    const abort = new AbortController();
+    let stale = false;
     const timer = setTimeout(() => {
       window.history.replaceState(null, "", qs ? `/search?${qs}` : "/search");
-      setResults(null);
+      shown.current = qs;
+      setPages(loaded(qs));
+      setMore("");
       setFailed(false);
-      fetch(`/api/search?${qs}`, { signal: abort.signal })
-        .then((r) => {
-          if (!r.ok) throw new Error(`${r.status}`);
-          return r.json();
+      getJSON<Media[] | null>(urlOf(qs, 1))
+        .then((ms) => {
+          if (stale) return;
+          remember(ms || []);
+          setPages((old) => [ms || [], ...(old?.slice(1) ?? [])]);
         })
-        .then((ms) => setResults(ms || []))
-        .catch(() => !abort.signal.aborted && setFailed(true));
+        .catch(() => !stale && setFailed(true));
     }, 350);
     return () => {
       clearTimeout(timer);
-      abort.abort();
+      stale = true;
     };
   }, [qs, attempt]);
+
+  const showMore = () => {
+    if (!pages || more === "loading") return;
+    setMore("loading");
+    getJSON<Media[] | null>(urlOf(qs, pages.length + 1))
+      .then((ms) => {
+        if (shown.current !== qs) return;
+        remember(ms || []);
+        setPages([...pages, ms || []]);
+        setMore("");
+      })
+      .catch(() => shown.current === qs && setMore("failed"));
+  };
 
   const clear = () => {
     setQuery("");
@@ -68,55 +106,65 @@ function Browse() {
   };
 
   return (
-    <div className="wrap pt-6 pb-24">
+    <div className="wrap pt-6">
       <h1 className="sr-only">Browse anime</h1>
-      <label className="flex h-[72px] items-center gap-4 rounded-full border-2 border-ink px-6 focus-within:outline-3 focus-within:outline-offset-3 focus-within:outline-ink sm:h-20 sm:px-8">
-        <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
-          <circle cx="10.5" cy="10.5" r="7" />
-          <path d="m16 16 5 5" />
-        </svg>
+      <label className="block border-b-4 border-ink focus-within:border-b-8">
         <span className="sr-only">Search by title</span>
         <input
+          ref={field}
           type="search"
+          enterKeyHint="search"
+          onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && e.currentTarget.blur()} // puts a phone's keyboard away
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search by title"
-          className="h-full min-w-0 flex-1 bg-transparent text-[20px] font-bold placeholder:font-medium placeholder:text-soft focus-visible:outline-none sm:text-[26px]"
+          className="h-[1.5em] w-full bg-transparent font-title text-[clamp(32px,7vw,100px)] tracking-[-0.04em] placeholder:text-ink placeholder:opacity-45 focus-visible:outline-none"
         />
       </label>
 
-      <div className="-mx-5 mt-6 flex gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label="Genre">
-        {GENRES.map((g) => (
-          <button key={g} className="chip" aria-pressed={genre === g} onClick={() => setGenre(genre === g ? "" : g)}>
-            {g}
-          </button>
-        ))}
-      </div>
+      <Choice
+        label="Genre"
+        options={GENRE_OPTIONS}
+        value={genre}
+        onChange={setGenre}
+        clearable
+        className="-mx-5 mt-8 overflow-x-auto px-5 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sideways:flex-nowrap sideways:overflow-x-auto"
+      />
 
-      <div className="mt-12 mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h2 className="text-[32px]">{q ? `Results for “${q}”` : genre ? `Popular ${genre.toLowerCase()}` : "Most popular"}</h2>
-        <select aria-label="Season" value={when} onChange={(e) => setWhen(e.target.value)} className="chip pr-3 [&>option]:bg-sky">
-          <option value="">Any season</option>
-          {seasons.map((s) => (
-            <option key={s.label} value={`${s.season} ${s.year}`}>{s.label}</option>
-          ))}
-        </select>
+      <div className="mt-16 mb-8 flex flex-wrap items-end justify-between gap-4">
+        <h2 className="min-w-0 break-words">{q ? `Results for “${q}”` : genre ? `Popular ${genre.toLowerCase()}` : "Most popular"}</h2>
+        <Picker
+          label="Season"
+          any="Any season"
+          options={recentSeasons().map((s) => ({ value: `${s.season} ${s.year}`, label: s.label }))}
+          value={when}
+          onChange={setWhen}
+        />
       </div>
 
       {failed ? (
-        <div className="py-16">
+        <div className="py-10">
           <p className="text-[20px]">The search didn&rsquo;t load. Check your connection and try again.</p>
           <button onClick={() => setAttempt((n) => n + 1)} className="btn mt-6">Try again</button>
         </div>
       ) : results?.length === 0 ? (
-        <div className="py-16">
-          <p className="text-[20px]">Nothing matches that. Try the Japanese title, or drop a filter.</p>
+        <div className="py-10">
+          <p className="text-[20px]">Nothing matches that. Check the spelling, try just part of the title, or drop a filter.</p>
           <button onClick={clear} className="btn mt-6">Clear search</button>
         </div>
       ) : (
-        <div className="posters">
-          {results ? results.map((m) => <MediaPoster key={m.id} media={m} />) : <PosterGhosts count={12} />}
-        </div>
+        <>
+          <div className="posters">
+            {results ? results.map((m) => <MediaPoster key={m.id} media={m} />) : <PosterGhosts count={12} />}
+            {more === "loading" && <PosterGhosts count={6} />}
+          </div>
+          {pages && pages[pages.length - 1].length === PAGE && (
+            <div className="mt-14 flex flex-wrap items-center gap-5">
+              <button onClick={showMore} aria-disabled={more === "loading"} className="btn">Show more</button>
+              {more === "failed" && <p role="alert" className="text-[17px]">Those didn&rsquo;t load. Try again.</p>}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

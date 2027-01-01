@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { Library, LibraryShow, ShowInfo } from "./types";
+import { tick, touch } from "./library";
 
 const KEY = "ani-tv-library";
 const MAX_HISTORY = 500;
@@ -12,21 +13,51 @@ function empty(): Library {
     watchLater: [],
     completed: [],
     history: [],
-    settings: { dub: false, quality: "best" },
+    settings: { dub: false, quality: "best", autoplay: true },
   };
 }
 
-function read(): Library {
-  try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? { ...empty(), ...JSON.parse(raw) } : empty();
-  } catch {
-    return empty();
-  }
+function read(raw = localStorage.getItem(KEY)): Library {
+  const lib = empty();
+  if (!raw) return lib;
+  const saved = JSON.parse(raw);
+  return { ...lib, ...saved, settings: { ...lib.settings, ...saved.settings } };
 }
 
-function update(change: (lib: Library) => void) {
-  const lib = read();
+const EMPTY = empty();
+let shown = { raw: null as string | null, lib: EMPTY };
+
+// React needs the same object back until the stored text changes.
+function snapshot(): Library {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw !== shown.raw) shown = { raw, lib: read(raw) };
+  } catch {
+    return EMPTY; // storage blocked or unreadable
+  }
+  return shown.lib;
+}
+
+function subscribe(changed: () => void) {
+  const handler = (e: StorageEvent) => {
+    if (e.key === KEY || e.key === null) changed();
+  };
+  window.addEventListener("storage", handler);
+  return () => window.removeEventListener("storage", handler);
+}
+
+const never = () => () => {};
+
+/** The list as it is saved right now. */
+export const current = snapshot;
+
+export function update(change: (lib: Library) => void) {
+  let lib: Library;
+  try {
+    lib = read();
+  } catch {
+    lib = empty();
+  }
   change(lib);
   try {
     localStorage.setItem(KEY, JSON.stringify(lib));
@@ -34,17 +65,6 @@ function update(change: (lib: Library) => void) {
     return; // storage full or blocked: playback must keep going
   }
   window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
-}
-
-function touch(lib: Library, info: ShowInfo): LibraryShow {
-  const show = {
-    watched: [], lastEp: 0, dub: lib.settings.dub, resumeEp: 0, resumeAt: 0, resumeDur: 0,
-    ...(lib.shows[info.id] as LibraryShow | undefined),
-    ...info,
-    updatedAt: Date.now(),
-  };
-  lib.shows[info.id] = show;
-  return show;
 }
 
 export function nextEpisode(lib: Library, id: number): number {
@@ -61,22 +81,13 @@ export function resumeFraction(show: LibraryShow | undefined, ep: number): numbe
 }
 
 export function useLibrary() {
-  const [library, setLibrary] = useState<Library>(empty);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    setLibrary(read());
-    setReady(true);
-    const handler = (e: StorageEvent) => {
-      if (e.key === KEY || e.key === null) setLibrary(read());
-    };
-    window.addEventListener("storage", handler);
-    return () => window.removeEventListener("storage", handler);
-  }, []);
+  const library = useSyncExternalStore(subscribe, snapshot, () => EMPTY);
+  const ready = useSyncExternalStore(never, () => true, () => false);
 
   const markWatched = useCallback((info: ShowInfo, ep: number) => {
     update((lib) => {
       const show = touch(lib, info);
+      show.hidden = false;
       if (!show.watched.includes(ep)) show.watched.push(ep);
       show.lastEp = Math.max(show.lastEp, ep);
       lib.history.unshift({ showId: info.id, title: info.title, ep, at: Date.now() });
@@ -87,9 +98,11 @@ export function useLibrary() {
     });
   }, []);
 
+  const setWatched = useCallback((info: ShowInfo, eps: number[], on: boolean) => update((lib) => tick(lib, info, eps, on)), []);
+
   const savePosition = useCallback((info: ShowInfo, ep: number, pos: number, dur: number) => {
     update((lib) => {
-      Object.assign(touch(lib, info), { resumeEp: ep, resumeAt: pos, resumeDur: dur });
+      Object.assign(touch(lib, info), { resumeEp: ep, resumeAt: pos, resumeDur: dur, hidden: false });
     });
   }, []);
 
@@ -111,13 +124,31 @@ export function useLibrary() {
     });
   }, []);
 
+  const setQuality = useCallback((quality: string) => {
+    update((lib) => {
+      lib.settings.quality = quality;
+    });
+  }, []);
+
+  const setAutoplay = useCallback((autoplay: boolean) => {
+    update((lib) => {
+      lib.settings.autoplay = autoplay;
+    });
+  }, []);
+
+  const stopWatching = useCallback((id: number) => {
+    update((lib) => {
+      if (lib.shows[id]) lib.shows[id].hidden = true;
+    });
+  }, []);
+
   const watching = useMemo(
     () =>
       Object.values(library.shows)
-        .filter((s) => !library.completed.includes(s.id) && (s.lastEp > 0 || s.resumeEp > 0))
+        .filter((s) => !s.hidden && !library.completed.includes(s.id) && (s.lastEp > 0 || s.resumeEp > 0))
         .sort((a, b) => b.updatedAt - a.updatedAt),
     [library],
   );
 
-  return { library, ready, watching, markWatched, savePosition, toggleWatchLater, setDub };
+  return { library, ready, watching, markWatched, setWatched, savePosition, toggleWatchLater, setDub, setQuality, setAutoplay, stopWatching };
 }

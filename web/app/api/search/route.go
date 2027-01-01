@@ -13,8 +13,9 @@ func GET(w http.ResponseWriter, r *http.Request) {
 	genre := r.URL.Query().Get("genre")
 	season := r.URL.Query().Get("season")
 	year, _ := strconv.Atoi(r.URL.Query().Get("year"))
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 
-	ms, err := server.AniList().Browse(r.Context(), q, genre, season, year)
+	ms, err := server.AniList().Browse(r.Context(), q, genre, season, year, page)
 	if err != nil {
 		http.Error(w, err.Error(), 502)
 		return

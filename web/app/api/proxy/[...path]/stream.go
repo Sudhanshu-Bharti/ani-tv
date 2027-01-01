@@ -10,9 +10,12 @@ import (
 )
 
 type streamResponse struct {
-	Token string `json:"token"`
-	URL   string `json:"url"`
-	Subs  string `json:"subs,omitempty"`
+	Token     string   `json:"token"`
+	URL       string   `json:"url"`
+	Subs      string   `json:"subs,omitempty"`
+	Host      string   `json:"host"`
+	Quality   string   `json:"quality"`
+	Qualities []string `json:"qualities"`
 }
 
 // Lives beside the proxy route because next dev runs each route in its own process,
@@ -33,7 +36,7 @@ func resolveStream(w http.ResponseWriter, r *http.Request) {
 	}
 	dub := r.URL.Query().Get("dub") == "true"
 
-	stream, err := scraper.Resolve(r.Context(), id, ep, q, quality, dub)
+	stream, err := scraper.Resolve(r.Context(), id, ep, q, quality, dub, r.URL.Query()["failed"])
 	if err != nil {
 		http.Error(w, err.Error(), 502)
 		return
@@ -43,8 +46,11 @@ func resolveStream(w http.ResponseWriter, r *http.Request) {
 	token := scraper.Register(store, stream)
 
 	resp := streamResponse{
-		Token: token,
-		URL:   "/api/proxy/" + token + "/master.m3u8",
+		Token:     token,
+		URL:       "/api/proxy/" + token + "/master.m3u8",
+		Host:      stream.Host,
+		Quality:   stream.Quality,
+		Qualities: stream.Qualities,
 	}
 	if stream.Sub != "" {
 		resp.Subs = "/api/proxy/" + token + "/subs"

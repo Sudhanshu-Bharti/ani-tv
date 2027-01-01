@@ -250,13 +250,45 @@ func proxySubs(w http.ResponseWriter, r *http.Request, stream Stream) {
 
 var srtTimeRe = regexp.MustCompile(`(\d\d:\d\d:\d\d),(\d{3})`)
 
-// toVTT converts SRT, which browsers cannot show, and leaves WebVTT alone.
+// toVTT converts SRT and ASS, which browsers cannot show, to WebVTT.
 func toVTT(sub string) string {
-	sub = strings.TrimPrefix(sub, "\ufeff")
+	sub = strings.ReplaceAll(strings.TrimPrefix(sub, "\ufeff"), "\r", "")
 	if strings.HasPrefix(sub, "WEBVTT") {
-		return sub
+		return mergeRepeats(sub)
 	}
-	return "WEBVTT\n\n" + srtTimeRe.ReplaceAllString(sub, "$1.$2")
+	if strings.Contains(sub, "[Script Info]") || strings.Contains(sub, "\nDialogue:") {
+		return mergeRepeats(assToVTT(sub))
+	}
+	return mergeRepeats("WEBVTT\n\n" + srtTimeRe.ReplaceAllString(sub, "$1.$2"))
+}
+
+var cueRe = regexp.MustCompile(`(?s)^\n*(?:[^\n]*\n)?([\d:.]+) --> ([\d:.]+)[^\n]*\n(.*)$`)
+
+// mergeRepeats turns the same words shown again without a break into one cue. Animated signs and
+// karaoke have a cue for every frame and layer, which flickers in a browser.
+func mergeRepeats(vtt string) string {
+	type shown struct {
+		at         int
+		start, end string
+	}
+	var out []string
+	last := map[string]*shown{}
+	for _, block := range strings.Split(vtt, "\n\n") {
+		if m := cueRe.FindStringSubmatch(block); m != nil {
+			start, end, text := m[1], m[2], strings.TrimSpace(m[3])
+			// Times compare as text only when both have hours or neither does.
+			if s := last[text]; s != nil && len(s.end) == len(start) && len(s.end) == len(end) && start >= s.start && start <= s.end {
+				if end > s.end {
+					out[s.at] = strings.Replace(out[s.at], " --> "+s.end, " --> "+end, 1)
+					s.end = end
+				}
+				continue
+			}
+			last[text] = &shown{len(out), start, end}
+		}
+		out = append(out, block)
+	}
+	return strings.TrimRight(strings.Join(out, "\n\n"), "\n") + "\n"
 }
 
 func fetchWithHeaders(ctx context.Context, target, referer, origin string) ([]byte, error) {
