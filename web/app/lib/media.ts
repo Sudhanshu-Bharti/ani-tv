@@ -1,4 +1,4 @@
-import type { Media, ShowInfo } from "./types";
+import type { Media, Related, ShowInfo } from "./types";
 
 export async function getJSON<T>(url: string): Promise<T> {
   const r = await fetch(url);
@@ -54,6 +54,12 @@ export const untilAir = (seconds: number, now = Date.now()) => {
   const minutes = Math.max(1, Math.round((seconds * 1000 - now) / 60_000));
   const [n, unit] = minutes < 60 ? [minutes, "minute"] as const : minutes < 1440 ? [Math.round(minutes / 60), "hour"] as const : [Math.round(minutes / 1440), "day"] as const;
   return new Intl.RelativeTimeFormat(undefined).format(n, unit);
+};
+
+/** What AniList's users suggest after this show, best first. Seasons of it are in the watch order already. */
+export const similarTo = (m: Pick<Media, "relations" | "recommendations">): Related[] => {
+  const own = new Set(m.relations?.edges?.map((e) => e.node.id));
+  return (m.recommendations?.nodes ?? []).flatMap(({ rating, mediaRecommendation: r }) => (r && rating > 0 && r.type === "ANIME" && !r.isAdult && !own.has(r.id) ? [r] : []));
 };
 
 export const episodesURL = (m: Media) => `/api/episodes?q=${encodeURIComponent(m.title.romaji || m.title.english)}&id=${m.id}`;

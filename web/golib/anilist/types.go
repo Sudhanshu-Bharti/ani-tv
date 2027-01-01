@@ -19,6 +19,7 @@ type Airing struct {
 
 type Media struct {
 	ID    int `json:"id"`
+	IDMal int `json:"idMal"`
 	Title struct {
 		Romaji  string `json:"romaji"`
 		English string `json:"english"`
@@ -41,6 +42,17 @@ type Media struct {
 			Node         Related `json:"node"`
 		} `json:"edges"`
 	} `json:"relations"`
+	Recommendations struct {
+		Nodes []struct {
+			Rating              int      `json:"rating"`
+			MediaRecommendation *Related `json:"mediaRecommendation"`
+		} `json:"nodes"`
+	} `json:"recommendations"`
+}
+
+type Scheduled struct {
+	Airing
+	Media Related `json:"media"`
 }
 
 type Related struct {
@@ -51,6 +63,7 @@ type Related struct {
 		Romaji  string `json:"romaji"`
 		English string `json:"english"`
 	} `json:"title"`
+	IsAdult           bool    `json:"isAdult"`
 	Status            string  `json:"status"`
 	Episodes          int     `json:"episodes"`
 	SeasonYear        int     `json:"seasonYear"`

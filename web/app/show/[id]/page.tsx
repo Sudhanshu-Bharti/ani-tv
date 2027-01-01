@@ -9,6 +9,7 @@ import { useLibrary } from "../../lib/use-library";
 import { useRoom } from "../../lib/use-room";
 import { Episodes } from "../../components/episodes";
 import { TabTitle } from "../../components/tab-title";
+import { MoreLikeThis } from "../../components/more-like-this";
 import { PlayButton } from "../../components/play-button";
 import { Icon } from "../../components/typicon";
 import { WatchOrder } from "../../components/watch-order";
@@ -139,6 +140,7 @@ export default function ShowPage() {
         <h2 className="mb-8">Episodes</h2>
         <Episodes key={id} media={media} scraped={scraped} />
       </section>
+      <MoreLikeThis media={media} />
     </>
   );
 }

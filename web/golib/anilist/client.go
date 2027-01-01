@@ -35,6 +35,8 @@ var ErrNotFound = errors.New("anilist: not found")
 
 const fields = `id title{romaji english native} description episodes averageScore genres status season seasonYear coverImage{large extraLarge color} bannerImage nextAiringEpisode{episode airingAt}`
 
+const related = `id type format status episodes seasonYear title{romaji english} coverImage{large extraLarge color} nextAiringEpisode{episode airingAt} isAdult`
+
 const (
 	ttlList   = 6 * time.Hour
 	ttlShow   = 7 * 24 * time.Hour
@@ -74,7 +76,7 @@ func (c *Client) Popular(ctx context.Context, season string, year int) ([]Media,
 }
 
 func (c *Client) Get(ctx context.Context, id int) (Media, error) {
-	q := `query($id:Int){Media(id:$id,type:ANIME){` + fields + ` streamingEpisodes{title thumbnail} relations{edges{relationType node{id type format status episodes seasonYear title{romaji english} coverImage{large extraLarge color} nextAiringEpisode{episode airingAt}}}}}}`
+	q := `query($id:Int){Media(id:$id,type:ANIME){` + fields + ` idMal streamingEpisodes{title thumbnail} relations{edges{relationType node{` + related + `}}} recommendations(sort:RATING_DESC,perPage:12){nodes{rating mediaRecommendation{` + related + `}}}}}`
 	var out struct {
 		Data struct{ Media Media } `json:"data"`
 	}
@@ -90,6 +92,36 @@ func (c *Client) Get(ctx context.Context, id int) (Media, error) {
 	m := out.Data.Media
 	m.Description = stripHTML(m.Description)
 	return m, nil
+}
+
+// Schedule lists what airs from the day before now to a week after it, so the seven days ahead are whole in every time zone.
+func (c *Client) Schedule(ctx context.Context, now time.Time) ([]Scheduled, error) {
+	q := `query($p:Int,$from:Int,$to:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage} airingSchedules(airingAt_greater:$from,airingAt_lesser:$to,sort:TIME){episode airingAt media{` + related + `}}}}`
+	day := now.UTC().Truncate(24 * time.Hour) // the same all day, or the cache would never hit
+	vars := map[string]any{"from": day.AddDate(0, 0, -1).Unix() - 1, "to": day.AddDate(0, 0, 8).Unix()}
+	all := []Scheduled{}
+	for p := 1; ; p++ {
+		vars["p"] = p
+		var out struct {
+			Data struct {
+				Page struct {
+					PageInfo        struct{ HasNextPage bool }
+					AiringSchedules []Scheduled
+				}
+			} `json:"data"`
+		}
+		if err := c.query(ctx, q, vars, ttlAiring, &out); err != nil {
+			return nil, err
+		}
+		for _, s := range out.Data.Page.AiringSchedules {
+			if !s.Media.IsAdult {
+				all = append(all, s)
+			}
+		}
+		if !out.Data.Page.PageInfo.HasNextPage {
+			return all, nil
+		}
+	}
 }
 
 func (c *Client) page(ctx context.Context, q string, vars map[string]any) ([]Media, error) {

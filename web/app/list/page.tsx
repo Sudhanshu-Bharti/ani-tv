@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Tabs } from "radix-ui";
 import type { LibraryShow } from "../lib/types";
+import { setAdult, useAdult } from "../lib/adult";
 import { useLibrary } from "../lib/use-library";
 import { useRoom } from "../lib/use-room";
 import { TabTitle } from "../components/tab-title";
@@ -17,6 +18,7 @@ let lastTab = "watching"; // coming back from a show finds its tab still open
 export default function ListPage() {
   const [tab, setTab] = useState(lastTab);
   const { library, ready, watching } = useLibrary();
+  const adult = useAdult();
   useRoom();
   const pick = (ids: number[]) => ids.map((id) => library.shows[id]).filter(Boolean);
   const history = library.history.slice(0, 100);
@@ -81,6 +83,11 @@ export default function ListPage() {
           </Tabs.Content>
         ))}
       </Tabs.Root>
+      {adult && (
+        <button onClick={() => setAdult(adult === "hidden" ? "ask" : "hidden")} aria-pressed={adult !== "hidden"} className="tag mt-20 gap-2.5">
+          18+ section <span className="font-medium">{adult === "hidden" ? "hidden" : "shown"}</span>
+        </button>
+      )}
     </div>
   );
 }

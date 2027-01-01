@@ -2,7 +2,11 @@ package anilist
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -98,4 +102,27 @@ func TestCurrentSeason(t *testing.T) {
 
 func java(year, month int) time.Time {
 	return time.Date(year, time.Month(month), 15, 0, 0, 0, 0, time.UTC)
+}
+
+func TestSchedule(t *testing.T) {
+	now := time.Date(2027, 1, 1, 15, 0, 0, 0, time.UTC)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Variables struct{ P, From, To int64 } }
+		json.NewDecoder(r.Body).Decode(&body)
+		v := body.Variables
+		if v.From != time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC).Unix()-1 || v.To != time.Date(2027, 1, 9, 0, 0, 0, 0, time.UTC).Unix() {
+			t.Errorf("asked for %d to %d", v.From, v.To)
+		}
+		fmt.Fprintf(w, `{"data":{"Page":{"pageInfo":{"hasNextPage":%t},"airingSchedules":[{"episode":%d,"airingAt":5,"media":{"id":1}},{"episode":9,"airingAt":6,"media":{"id":2,"isAdult":true}}]}}}`, v.P == 1, v.P)
+	}))
+	defer srv.Close()
+	c := New(t.TempDir())
+	c.Endpoint = srv.URL
+	got, err := c.Schedule(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Episode != 1 || got[1].Episode != 2 || got[1].AiringAt != 5 || got[0].Media.ID != 1 {
+		t.Fatalf("expected both pages without adult shows, got %+v", got)
+	}
 }
