@@ -2,91 +2,86 @@ package scraper
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/rand"
+	"embed"
 	"encoding/base64"
-	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
 )
 
-type entry struct {
-	stream  Stream
-	domains []string
-	expires time.Time
+// grant is what a proxy link carries. The link holds everything itself, because on Vercel
+// the next request may reach a server that has never seen this stream.
+type grant struct {
+	URL     string `json:"u"`
+	Referer string `json:"r,omitempty"`
+	Origin  string `json:"o,omitempty"`
+	Audio   string `json:"a,omitempty"`
+	Sub     string `json:"s,omitempty"`
+	Expires int64  `json:"e"`
 }
 
-type Store struct {
-	mu      sync.RWMutex
-	entries map[string]entry
-}
+// npm run build puts a new key in key/stream, which every server of that build then shares.
+//
+//go:embed all:key
+var keyDir embed.FS
 
-func NewStore() *Store {
-	return &Store{entries: make(map[string]entry)}
-}
-
-func Register(s *Store, stream Stream) string {
-	b := make([]byte, 16)
-	rand.Read(b)
-	token := hex.EncodeToString(b)
-
-	domains := extractDomains(stream)
-
-	s.mu.Lock()
-	s.entries[token] = entry{
-		stream:  stream,
-		domains: domains,
-		expires: time.Now().Add(6 * time.Hour),
+// sealer encrypts links, so nobody can write one that makes the proxy fetch an address of their choice.
+var sealer = sync.OnceValue(func() cipher.AEAD {
+	key, err := keyDir.ReadFile("key/stream")
+	if err != nil { // not built with npm: next dev, tests
+		key = make([]byte, 32)
+		rand.Read(key)
 	}
-	s.mu.Unlock()
-	return token
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		panic(err)
+	}
+	gcm, err := cipher.NewGCMWithRandomNonce(block)
+	if err != nil {
+		panic(err)
+	}
+	return gcm
+})
+
+func (g grant) seal() string {
+	b, _ := json.Marshal(g)
+	return base64.RawURLEncoding.EncodeToString(sealer().Seal(nil, nil, b, nil))
 }
 
-func (s *Store) Get(token string) (Stream, bool) {
-	s.mu.RLock()
-	e, ok := s.entries[token]
-	s.mu.RUnlock()
-	if !ok || time.Now().After(e.expires) {
-		return Stream{}, false
+func open(token string) (g grant, ok bool) {
+	b, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil {
+		return g, false
 	}
-	return e.stream, true
+	if b, err = sealer().Open(nil, nil, b, nil); err != nil || json.Unmarshal(b, &g) != nil {
+		return g, false
+	}
+	return g, time.Now().Unix() < g.Expires
 }
 
-func extractDomains(s Stream) []string {
-	seen := map[string]bool{}
-	for _, u := range []string{s.URL, s.Referer, s.Origin, s.Audio, s.Sub} {
-		if u == "" {
-			continue
-		}
-		if parsed, err := url.Parse(u); err == nil && parsed.Host != "" {
-			seen[parsed.Host] = true
-		}
-	}
-	out := make([]string, 0, len(seen))
-	for d := range seen {
-		out = append(out, d)
-	}
-	return out
+// Token makes the part of a proxy link that stands for a stream.
+func Token(s Stream) string {
+	return grant{s.URL, s.Referer, s.Origin, s.Audio, s.Sub, time.Now().Add(6 * time.Hour).Unix()}.seal()
 }
 
-func ProxyHandler(s *Store, w http.ResponseWriter, r *http.Request, token, path string) {
-	s.mu.RLock()
-	e, ok := s.entries[token]
-	s.mu.RUnlock()
-	if !ok || time.Now().After(e.expires) {
+func ProxyHandler(w http.ResponseWriter, r *http.Request, token, path string) {
+	g, ok := open(token)
+	if !ok {
 		http.Error(w, "stream expired", http.StatusGone)
 		return
 	}
 
-	stream := e.stream
-
 	switch {
-	case path == "master.m3u8" && stream.Audio != "":
+	case path == "master.m3u8" && g.Audio != "":
 		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 		fmt.Fprintf(w, `#EXTM3U
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="audio",DEFAULT=YES,AUTOSELECT=YES,URI="/api/proxy/%[1]s/audio"
@@ -94,63 +89,36 @@ func ProxyHandler(s *Store, w http.ResponseWriter, r *http.Request, token, path 
 /api/proxy/%[1]s/video
 `, token)
 	case path == "master.m3u8", path == "video":
-		proxyPlaylist(w, r, s, stream, token, stream.URL)
-	case strings.HasPrefix(path, "seg/"):
-		proxySegment(w, r, s, stream, token, path[4:])
+		proxyPlaylist(w, r, g, g.URL)
+	case path == "seg":
+		proxySegment(w, r, g)
 	case path == "subs":
-		proxySubs(w, r, stream)
+		proxySubs(w, r, g)
 	case path == "audio":
-		proxyPlaylist(w, r, s, stream, token, stream.Audio)
+		proxyPlaylist(w, r, g, g.Audio)
 	default:
 		http.Error(w, "not found", 404)
 	}
 }
 
-func (s *Store) addDomains(token string, hosts []string) {
-	if len(hosts) == 0 {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	e, ok := s.entries[token]
-	if !ok {
-		return
-	}
-	seen := make(map[string]bool, len(e.domains))
-	for _, d := range e.domains {
-		seen[d] = true
-	}
-	for _, h := range hosts {
-		if !seen[h] {
-			e.domains = append(e.domains, h)
-			seen[h] = true
-		}
-	}
-	s.entries[token] = e
-}
-
-func proxyPlaylist(w http.ResponseWriter, r *http.Request, s *Store, stream Stream, token, target string) {
+func proxyPlaylist(w http.ResponseWriter, r *http.Request, g grant, target string) {
 	if target == "" {
 		http.Error(w, "not available", 404)
 		return
 	}
-	body, err := fetchWithHeaders(r.Context(), target, stream.Referer, stream.Origin)
+	body, err := fetchWithHeaders(r.Context(), target, g.Referer, g.Origin)
 	if err != nil {
-		http.Error(w, err.Error(), 502)
+		upstreamError(w, err)
 		return
 	}
-	writePlaylist(w, s, token, string(body), target)
+	writePlaylist(w, g, string(body), target)
 }
 
-// writePlaylist points every URL in the playlist back at the proxy and allows the hosts it names.
-func writePlaylist(w http.ResponseWriter, s *Store, token, body, baseURL string) {
-	var hosts []string
+// writePlaylist points every URL in the playlist back at the proxy.
+func writePlaylist(w http.ResponseWriter, g grant, body, baseURL string) {
 	proxied := func(u string) string {
-		absURL := resolveURL(u, baseURL)
-		if parsed, err := url.Parse(absURL); err == nil && parsed.Host != "" {
-			hosts = append(hosts, parsed.Host)
-		}
-		return fmt.Sprintf("/api/proxy/%s/seg/%s", token, base64.URLEncoding.EncodeToString([]byte(absURL)))
+		seg := grant{URL: resolveURL(u, baseURL), Referer: g.Referer, Origin: g.Origin, Expires: g.Expires}
+		return "/api/proxy/" + seg.seal() + "/seg"
 	}
 
 	lines := strings.Split(body, "\n")
@@ -165,7 +133,6 @@ func writePlaylist(w http.ResponseWriter, s *Store, token, body, baseURL string)
 		}
 		lines[i] = line
 	}
-	s.addDomains(token, hosts)
 
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 	fmt.Fprint(w, strings.Join(lines, "\n"))
@@ -187,44 +154,26 @@ func resolveURL(u, baseURL string) string {
 	return dir[:strings.LastIndex(dir, "/")+1] + u
 }
 
-func proxySegment(w http.ResponseWriter, r *http.Request, s *Store, stream Stream, token, encoded string) {
-	raw, err := base64.URLEncoding.DecodeString(encoded)
-	if err != nil {
-		http.Error(w, "bad segment encoding", 400)
-		return
+// upstreamError answers 504 when the server was too slow: the player gives up on those sooner.
+func upstreamError(w http.ResponseWriter, err error) {
+	code := http.StatusBadGateway
+	if errors.Is(err, context.DeadlineExceeded) {
+		code = http.StatusGatewayTimeout
 	}
-	target := string(raw)
+	http.Error(w, err.Error(), code)
+}
 
-	parsed, err := url.Parse(target)
+func proxySegment(w http.ResponseWriter, r *http.Request, g grant) {
+	target := g.URL
+	body, err := fetchWithHeaders(r.Context(), target, g.Referer, g.Origin)
 	if err != nil {
-		http.Error(w, "bad segment URL", 400)
-		return
-	}
-	s.mu.RLock()
-	e := s.entries[token]
-	domains := e.domains
-	s.mu.RUnlock()
-	allowed := false
-	for _, d := range domains {
-		if parsed.Host == d {
-			allowed = true
-			break
-		}
-	}
-	if !allowed {
-		http.Error(w, "domain not allowed", 403)
-		return
-	}
-
-	body, err := fetchWithHeaders(r.Context(), target, stream.Referer, stream.Origin)
-	if err != nil {
-		http.Error(w, err.Error(), 502)
+		upstreamError(w, err)
 		return
 	}
 
 	ct := "application/octet-stream"
 	if strings.HasSuffix(target, ".m3u8") || strings.Contains(target, ".m3u8?") {
-		writePlaylist(w, s, token, string(body), target)
+		writePlaylist(w, g, string(body), target)
 		return
 	}
 	if strings.HasSuffix(target, ".vtt") || strings.HasSuffix(target, ".srt") {
@@ -234,14 +183,14 @@ func proxySegment(w http.ResponseWriter, r *http.Request, s *Store, stream Strea
 	w.Write(body)
 }
 
-func proxySubs(w http.ResponseWriter, r *http.Request, stream Stream) {
-	if stream.Sub == "" {
+func proxySubs(w http.ResponseWriter, r *http.Request, g grant) {
+	if g.Sub == "" {
 		http.Error(w, "not available", 404)
 		return
 	}
-	body, err := fetchWithHeaders(r.Context(), stream.Sub, stream.Referer, stream.Origin)
+	body, err := fetchWithHeaders(r.Context(), g.Sub, g.Referer, g.Origin)
 	if err != nil {
-		http.Error(w, err.Error(), 502)
+		upstreamError(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
