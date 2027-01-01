@@ -61,13 +61,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ path
   }
 }
 
+async function fetchViaWorker(url: string): Promise<Response> {
+  return fetch(`${WORKER_URL}/proxy/cdn/${encodeURIComponent(url)}`);
+}
+
 async function scrapeCatalog(): Promise<any[]> {
-  // Fetch through Worker to bypass Cloudflare
-  let r = await fetch("https://hanime.tv", { headers: { "User-Agent": UA } });
-  if (!r.ok || (await r.clone().text()).includes("Just a moment")) {
-    // Fallback: try Worker debug endpoint which fetches the page
-    r = await fetch("https://hanime.tv", { headers: { "User-Agent": UA } });
-  }
+  const r = await fetchViaWorker("https://hanime.tv");
   if (!r.ok) return [];
   const html = await r.text();
   const items: any[] = [];
@@ -88,7 +87,7 @@ async function scrapeCatalog(): Promise<any[]> {
 }
 
 async function scrapeVideo(slug: string): Promise<any | null> {
-  const r = await fetch(`https://hanime.tv/videos/hentai/${slug}`, { headers: { "User-Agent": UA } });
+  const r = await fetchViaWorker(`https://hanime.tv/videos/hentai/${slug}`);
   if (!r.ok) return null;
   const html = await r.text();
   const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
