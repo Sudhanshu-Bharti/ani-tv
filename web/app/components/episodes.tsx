@@ -63,7 +63,10 @@ export function Episodes({ media, scraped, current }: { media: Media; scraped: S
                   n === active ? "outline-ink" : "outline-transparent group-hover:outline-line"
                 }`}
               >
-                <span className="font-title text-[32px] text-soft min-[480px]:text-[52px]">{n}</span>
+                <span className={`font-title text-[32px] min-[480px]:text-[52px] ${locked ? "text-soft/40" : "text-soft"}`}>{n}</span>
+                {locked && (
+                  <span className="absolute inset-0 bg-[repeating-linear-gradient(135deg,transparent,transparent_8px,var(--wash)_8px,var(--wash)_9px)]" />
+                )}
                 {ep?.image && !locked && (
                   <img
                     src={ep.image}
@@ -84,7 +87,7 @@ export function Episodes({ media, scraped, current }: { media: Media; scraped: S
                   <span className="mt-1.5 block text-[15px] text-soft">
                     {!locked ? (n === current ? "Playing now" : "Watched") : n === airing?.episode ? (
                       <>Airs <span className="ml-1.5 inline-block py-2 font-bold text-ink"><PenCircle>{airDate(airing.airingAt)}</PenCircle></span></>
-                    ) : "Not out yet"}
+                    ) : <span className="inline-flex items-center gap-1.5"><span className="inline-block h-1.5 w-1.5 rounded-full bg-accent/60" />Not out yet</span>}
                   </span>
                 )}
               </span>

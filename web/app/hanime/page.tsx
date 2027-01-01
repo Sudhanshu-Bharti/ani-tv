@@ -41,6 +41,8 @@ export default function HanimePage() {
   };
 
   const hero = items[0];
+  const trending = items.slice(1, 7);
+  const rest = items.slice(7);
 
   return (
     <>
@@ -78,19 +80,28 @@ export default function HanimePage() {
         </section>
       )}
 
-      <section className="wrap mt-16">
-        <div className="mb-8 flex items-baseline justify-between gap-4">
-          <h2>Catalog</h2>
-          <Link href="/hanime/browse" className="more">Search</Link>
-        </div>
-        {loading ? (
-          <div className="posters">
-            <PosterGhosts count={12} />
-          </div>
-        ) : items.length > 1 ? (
-          <>
+      {loading ? (
+        <section className="wrap mt-16">
+          <div className="posters"><PosterGhosts count={12} /></div>
+        </section>
+      ) : items.length > 1 ? (
+        <>
+          {trending.length > 0 && (
+            <section className="wrap mt-16">
+              <h2 className="mb-8">Trending</h2>
+              <div className="posters">
+                {trending.map((it) => <HanimePoster key={it.slug} item={it} />)}
+              </div>
+            </section>
+          )}
+
+          <section className="wrap mt-16">
+            <div className="mb-8 flex items-baseline justify-between gap-4">
+              <h2>New uploads</h2>
+              <Link href="/hanime/browse" className="more">Search</Link>
+            </div>
             <div className="posters">
-              {items.slice(1).map((it) => <HanimePoster key={it.slug} item={it} />)}
+              {rest.map((it) => <HanimePoster key={it.slug} item={it} />)}
             </div>
             {hasMore && (
               <div className="mt-12 text-center">
@@ -99,11 +110,13 @@ export default function HanimePage() {
                 </button>
               </div>
             )}
-          </>
-        ) : (
+          </section>
+        </>
+      ) : (
+        <section className="wrap mt-16">
           <p className="py-10 text-[18px] text-soft">Could not load catalog. Try refreshing.</p>
-        )}
-      </section>
+        </section>
+      )}
     </>
   );
 }
