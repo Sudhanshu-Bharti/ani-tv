@@ -80,7 +80,7 @@ export function Picker({ label, any, options, value, onChange, container }: Pick
         </Select.Icon>
       </Select.Trigger>
       <Select.Portal container={container}>
-        <Select.Content position="popper" sideOffset={6} align="end" className="z-50 max-h-[min(20rem,var(--radix-select-content-available-height))] min-w-44 overflow-hidden rounded-md bg-ink p-1.5 text-room">
+        <Select.Content position="popper" sideOffset={6} align="end" className="picks z-50 max-h-[min(20rem,var(--radix-select-content-available-height))] min-w-44 overflow-hidden rounded-md bg-ink p-1.5 text-room">
           <Select.Viewport>
             {[...(any ? [{ value: ANY, label: any }] : []), ...options].map((o) => (
               <Select.Item

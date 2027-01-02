@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     name: "ani-tv",
     short_name: "ani-tv",
     description: "Watch anime in your browser.",

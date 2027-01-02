@@ -100,7 +100,7 @@ export default function HanimeWatch() {
       </div>
 
       {video && (
-        <div className="wrap mt-8 flex flex-wrap items-start justify-between gap-x-12 gap-y-6">
+        <div className="wrap mt-8 flex flex-wrap items-start justify-between gap-x-12 gap-y-6 max-sm:mt-5 max-sm:gap-y-5">
           <div className="min-w-0 max-w-[720px]">
             <h1 className="text-[clamp(28px,3.4vw,50px)] break-words">{title}</h1>
             <div className="mt-6 flex flex-wrap gap-2">
@@ -110,7 +110,7 @@ export default function HanimeWatch() {
             </div>
           </div>
           {next && (
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="actions flex flex-wrap items-center gap-3 max-sm:w-full">
               <button onClick={() => setAutoplay(!autoplay)} aria-pressed={autoplay} className="tag gap-2.5">
                 Autoplay <span className="font-medium">{autoplay ? "on" : "off"}</span>
               </button>

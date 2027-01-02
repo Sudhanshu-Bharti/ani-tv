@@ -27,7 +27,7 @@ export default function HanimePage() {
       <TabTitle name="Hanime" />
 
       {hero && (
-        <section className="wrap mt-6">
+        <section className="wrap mt-6 max-sm:mt-2">
           <Link href={`/hanime/watch/${hero.slug}`} className="group relative block overflow-hidden rounded-md bg-black">
             <img
               src={hero.cover_url}
@@ -48,9 +48,9 @@ export default function HanimePage() {
       )}
 
       {watching.length > 0 && (
-        <section className="wrap mt-16">
-          <h2 className="mb-8">Continue watching</h2>
-          <div className="posters">
+        <section className="wrap mt-16 max-sm:mt-10">
+          <h2 className="mb-8 max-sm:mb-4">Continue watching</h2>
+          <div className="posters rail">
             {watching.map((e) => (
               <HanimePoster key={e.slug} item={{ slug: e.slug, name: e.title, cover_url: e.cover }} progress={e.duration > 0 ? e.position / e.duration : 0} />
             ))}
@@ -64,17 +64,17 @@ export default function HanimePage() {
           <button onClick={load} className="btn mt-6">Try again</button>
         </section>
       ) : !rows ? (
-        <section className="wrap mt-16" role="status" aria-label="Loading">
-          <div className="posters"><PosterGhosts count={12} /></div>
+        <section className="wrap mt-16 max-sm:mt-10" role="status" aria-label="Loading">
+          <div className="posters rail"><PosterGhosts count={12} /></div>
         </section>
       ) : (
         rows.map((row, i) => (
-          <section key={row.title} className="wrap mt-16">
-            <div className="mb-8 flex items-baseline justify-between gap-4">
+          <section key={row.title} className="wrap mt-16 max-sm:mt-10">
+            <div className="mb-8 max-sm:mb-4 flex items-baseline justify-between gap-4">
               <h2>{row.title}</h2>
               {i === 0 && <Link href="/hanime/browse" className="more">Search</Link>}
             </div>
-            <div className="posters">
+            <div className="posters rail">
               {row.items.filter((it) => it !== hero).map((it) => <HanimePoster key={it.slug} item={it} />)}
             </div>
           </section>

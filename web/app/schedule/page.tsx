@@ -32,9 +32,9 @@ export default function SchedulePage() {
   const days = week.map((d) => ({ ...d, slots: onlyMine && anyMine ? d.slots.filter(isMine) : d.slots }));
 
   return (
-    <div className="wrap pt-6">
+    <div className="wrap pt-6 max-sm:pt-0">
       <TabTitle name="Schedule" />
-      <h1 className="text-[clamp(48px,9vw,132px)]">This week</h1>
+      <h1 className="max-sm:sr-only text-[clamp(48px,9vw,132px)]">This week</h1>
       {!all ? (
         failed ? (
           <div className="py-10">
@@ -42,13 +42,13 @@ export default function SchedulePage() {
             <button onClick={load} className="btn mt-6">Try again</button>
           </div>
         ) : (
-          <div className="mt-10 grid gap-4" role="status" aria-label="Loading">
+          <div className="mt-10 grid gap-4 max-sm:mt-4" role="status" aria-label="Loading">
             {Array.from({ length: 6 }, (_, i) => <div key={i} className="h-[98px] rounded-[3px] bg-wash" />)}
           </div>
         )
       ) : (
-        <Tabs.Root defaultValue="0">
-          <div className="mt-10 mb-8 flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+        <Tabs.Root defaultValue="0" onValueChange={() => scrollTo(0, 0)}>
+          <div className="strip mt-10 mb-8 flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
             <Tabs.List aria-label="Day" className="flex flex-wrap gap-1.5 sm:gap-2">
               {days.map(({ day, slots }, i) => (
                 <Tabs.Trigger key={i} value={`${i}`} className="tag gap-2 max-sm:px-2.5">

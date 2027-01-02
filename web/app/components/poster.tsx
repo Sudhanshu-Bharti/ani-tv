@@ -24,7 +24,7 @@ export function Poster({ id, title, cover, color, onShelf, children }: PosterPro
           </ViewTransition>
         </span>
       </span>
-      <h3 className="mt-4 line-clamp-2 text-[17px] leading-snug font-bold group-hover:underline group-hover:decoration-2 group-hover:underline-offset-4">{title}</h3>
+      <h3 className="mt-4 line-clamp-2 text-[17px] max-sm:mt-2.5 max-sm:text-[14px] leading-snug font-bold group-hover:underline group-hover:decoration-2 group-hover:underline-offset-4">{title}</h3>
       {children}
     </ShowLink>
   );
@@ -34,7 +34,7 @@ export function MediaPoster({ media, onShelf }: { media: Media; onShelf?: boolea
   const score = scoreOf(media);
   return (
     <Poster id={media.id} title={titleOf(media.title)} cover={coverOf(media)} color={media.coverImage.color} onShelf={onShelf}>
-      <p className="mt-1 flex justify-between gap-3 text-[15px] text-soft">
+      <p className="mt-1 flex justify-between gap-3 text-[15px] text-soft max-sm:text-[13px]">
         <span className="truncate">{episodesOf(media)}</span>
         {score && <span className="shrink-0 font-bold" aria-label={`Rated ${score} out of 10`}>{score}</span>}
       </p>

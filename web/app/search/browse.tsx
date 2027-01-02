@@ -59,6 +59,7 @@ export function Browse({ params = new URLSearchParams(), popular }: { params?: U
     let stale = false;
     const timer = setTimeout(() => {
       window.history.replaceState(null, "", qs ? `/search?${qs}` : "/search");
+      if (shown.current !== qs) scrollTo(0, 0); // phones can filter from halfway down
       shown.current = qs;
       setPages(loaded(qs, popular));
       setMore("");
@@ -97,9 +98,10 @@ export function Browse({ params = new URLSearchParams(), popular }: { params?: U
   };
 
   return (
-    <div className="wrap pt-6">
+    <div className="wrap pt-6 max-sm:pt-0">
       <h1 className="sr-only">Browse anime</h1>
-      <label className="block border-b-4 border-ink focus-within:border-b-8">
+      <div className="finder">
+      <label className="block border-b-4 border-ink sm:focus-within:border-b-8">
         <span className="sr-only">Search by title</span>
         <input
           ref={field}
@@ -109,7 +111,7 @@ export function Browse({ params = new URLSearchParams(), popular }: { params?: U
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search by title"
-          className="h-[1.5em] w-full bg-transparent font-title text-[clamp(32px,7vw,100px)] tracking-[-0.04em] placeholder:text-ink placeholder:opacity-45 focus-visible:outline-none"
+          className="h-[1.5em] w-full bg-transparent font-title text-[28px] sm:text-[clamp(32px,7vw,100px)] tracking-[-0.04em] placeholder:text-ink placeholder:opacity-45 focus-visible:outline-none"
         />
       </label>
 
@@ -119,10 +121,11 @@ export function Browse({ params = new URLSearchParams(), popular }: { params?: U
         value={genre}
         onChange={setGenre}
         clearable
-        className="-mx-5 mt-8 overflow-x-auto px-5 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sideways:flex-nowrap sideways:overflow-x-auto"
+        className="-mx-5 mt-8 max-sm:mt-3 overflow-x-auto px-5 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sideways:flex-nowrap sideways:overflow-x-auto"
       />
+      </div>
 
-      <div className="mt-16 mb-8 flex flex-wrap items-end justify-between gap-4">
+      <div className="mt-16 mb-8 max-sm:mt-5 max-sm:mb-4 flex flex-wrap items-end max-sm:items-center justify-between gap-4">
         <h2 className="min-w-0 break-words">{q ? `Results for “${q}”` : genre ? `Popular ${genre.toLowerCase()}` : "Most popular"}</h2>
         <Picker
           label="Season"
