@@ -27,6 +27,7 @@ type grant struct {
 	Audio   string `json:"a,omitempty"`
 	Sub     string `json:"s,omitempty"`
 	Rungs   []Rung `json:"v,omitempty"`
+	File    bool   `json:"f,omitempty"`
 	Expires int64  `json:"e"`
 }
 
@@ -72,7 +73,18 @@ func open(token string) (g grant, ok bool) {
 
 // Token makes the part of a proxy link that stands for a stream.
 func Token(s Stream) string {
-	return grant{s.URL, s.Referer, s.Origin, s.Audio, s.Sub, s.Rungs, time.Now().Add(6 * time.Hour).Unix()}.seal()
+	return grant{s.URL, s.Referer, s.Origin, s.Audio, s.Sub, s.Rungs, s.File, time.Now().Add(6 * time.Hour).Unix()}.seal()
+}
+
+// PlayURL is where the player finds the stream that token stands for.
+func PlayURL(s Stream, token string) string {
+	switch {
+	case !s.File:
+		return "/api/proxy/" + token + "/master.m3u8"
+	case os.Getenv("STREAM_KEY") != "":
+		return videoWorker + token
+	}
+	return "/api/proxy/" + token + "/file"
 }
 
 func ProxyHandler(w http.ResponseWriter, r *http.Request, token, path string) {
@@ -89,6 +101,8 @@ func ProxyHandler(w http.ResponseWriter, r *http.Request, token, path string) {
 		proxyPlaylist(w, r, g, g.URL)
 	case path == "seg":
 		proxySegment(w, r, g)
+	case path == "file" && g.File:
+		proxyFile(w, r, g)
 	case path == "subs":
 		proxySubs(w, r, g)
 	case path == "audio":
@@ -203,6 +217,46 @@ func proxySegment(w http.ResponseWriter, r *http.Request, g grant) {
 	}
 	w.Header().Set("Content-Type", ct)
 	w.Write(body)
+}
+
+// A file takes as long as the episode to send, so only the wait for its start is limited.
+var fileClient = func() *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.ResponseHeaderTimeout = 10 * time.Second
+	return &http.Client{Transport: t}
+}()
+
+// proxyFile passes on the part of a file that the browser asks for. worker/ does the same for the public site.
+func proxyFile(w http.ResponseWriter, r *http.Request, g grant) {
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, g.URL, nil)
+	if err != nil {
+		upstreamError(w, err)
+		return
+	}
+	req.Header.Set("User-Agent", miruroAgent)
+	for k, v := range map[string]string{"Referer": g.Referer, "Origin": g.Origin, "Range": r.Header.Get("Range")} {
+		if v != "" {
+			req.Header.Set(k, v)
+		}
+	}
+	resp, err := fileClient.Do(req)
+	if err != nil {
+		upstreamError(w, err)
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
+		upstreamError(w, fmt.Errorf("video server: HTTP %d", resp.StatusCode))
+		return
+	}
+	for _, k := range []string{"Accept-Ranges", "Content-Length", "Content-Range"} {
+		if v := resp.Header.Get(k); v != "" {
+			w.Header().Set(k, v)
+		}
+	}
+	w.Header().Set("Content-Type", "video/mp4")
+	w.WriteHeader(resp.StatusCode)
+	io.Copy(w, resp.Body)
 }
 
 func proxySubs(w http.ResponseWriter, r *http.Request, g grant) {

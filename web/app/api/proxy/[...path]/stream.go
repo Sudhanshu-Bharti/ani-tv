@@ -12,6 +12,7 @@ type streamResponse struct {
 	Token     string   `json:"token"`
 	URL       string   `json:"url"`
 	Subs      string   `json:"subs,omitempty"`
+	File      bool     `json:"file,omitempty"`
 	Host      string   `json:"host"`
 	Quality   string   `json:"quality"`
 	Qualities []string `json:"qualities"`
@@ -45,7 +46,8 @@ func resolveStream(w http.ResponseWriter, r *http.Request) {
 
 	resp := streamResponse{
 		Token:     token,
-		URL:       "/api/proxy/" + token + "/master.m3u8",
+		URL:       scraper.PlayURL(stream, token),
+		File:      stream.File,
 		Host:      stream.Host,
 		Quality:   stream.Quality,
 		Qualities: stream.Qualities,

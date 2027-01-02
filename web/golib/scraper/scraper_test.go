@@ -3,6 +3,7 @@ package scraper
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -51,10 +52,10 @@ func TestEpisodes(t *testing.T) {
 }
 
 func TestToken(t *testing.T) {
-	want := Stream{URL: "https://a.top/v.m3u8", Referer: "https://p.top/", Origin: "https://p.top", Audio: "https://a.top/a.m3u8", Sub: "https://s.top/en.vtt", Rungs: []Rung{{"https://a.top/v.m3u8", "BANDWIDTH=1"}}}
+	want := Stream{URL: "https://a.top/v.m3u8", Referer: "https://p.top/", Origin: "https://p.top", Audio: "https://a.top/a.m3u8", Sub: "https://s.top/en.vtt", Rungs: []Rung{{"https://a.top/v.m3u8", "BANDWIDTH=1"}}, File: true}
 	token := Token(want)
 	g, ok := open(token)
-	if !ok || !reflect.DeepEqual(g, grant{want.URL, want.Referer, want.Origin, want.Audio, want.Sub, want.Rungs, g.Expires}) {
+	if !ok || !reflect.DeepEqual(g, grant{want.URL, want.Referer, want.Origin, want.Audio, want.Sub, want.Rungs, want.File, g.Expires}) {
 		t.Fatalf("token lost something: %v %+v", ok, g)
 	}
 
@@ -247,6 +248,9 @@ func site(t *testing.T) (searches *int) {
 		w.Write([]byte(`tracks:[{track:"ssub",providers:[{provider:"file",servers:[{server:"a",streams:[{url:"` + srv.URL + `/whole.mp4",format:"mp4",quality:"2160"}]}]},` +
 			`{provider:"sun",servers:[{server:"b",streams:[{url:"` + srv.URL + `/master.m3u8",format:"hls",quality:"1080"}]}]}]}],config:`))
 	})
+	mux.HandleFunc("/whole.mp4", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeContent(w, r, "", time.Time{}, strings.NewReader("0123456789"))
+	})
 	mux.HandleFunc("/master.m3u8", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("#EXTM3U\n" +
 			"#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=7,BANDWIDTH=800000,RESOLUTION=640x360,CODECS=\"avc1.4d401e,mp4a.40.2\"\nlow.m3u8\n" +
@@ -281,7 +285,7 @@ func TestResolve_sizes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.HasSuffix(s.URL, ".mp4") || !reflect.DeepEqual(s.Qualities, []string{"1080", "360"}) {
-		t.Fatalf("offers a file the player can't open: %+v", s)
+		t.Fatalf("a file came before a playlist: %+v", s)
 	}
 	w := httptest.NewRecorder()
 	ProxyHandler(w, httptest.NewRequest(http.MethodGet, "/", nil), Token(s), "master.m3u8")
@@ -299,3 +303,35 @@ func TestResolve_sizes(t *testing.T) {
 		t.Errorf("asked for 360p only: got %+v, %v", s, err)
 	}
 }
+
+func TestResolve_file(t *testing.T) {
+	site(t)
+	master := httpClient.Transport
+	httpClient.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "/master.m3u8") {
+			return nil, errors.New("down")
+		}
+		return http.DefaultTransport.RoundTrip(r)
+	})
+	defer func() { httpClient.Transport = master }()
+
+	s, err := Resolve(context.Background(), 42, 1, []string{"English"}, "auto", false, nil)
+	if err != nil || !s.File || s.Quality != "2160" {
+		t.Fatalf("with no playlist left: got %+v, %v", s, err)
+	}
+	token := Token(s)
+	if u := PlayURL(s, token); u != "/api/proxy/"+token+"/file" {
+		t.Errorf("plays from %s", u)
+	}
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.Header.Set("Range", "bytes=4-6")
+	w := httptest.NewRecorder()
+	ProxyHandler(w, r, token, "file")
+	if w.Code != http.StatusPartialContent || w.Body.String() != "456" || w.Header().Get("Content-Range") != "bytes 4-6/10" {
+		t.Errorf("seeking: got %d %q %v", w.Code, w.Body, w.Header())
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

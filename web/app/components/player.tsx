@@ -29,6 +29,8 @@ import { AudioChoice, Picker } from "./ui";
 interface PlayerProps {
   /** Empty while an episode is being found: the controls stay up, so sub/dub and fullscreen do too. */
   src?: string;
+  /** `src` is one whole video file, not a playlist. */
+  file?: boolean;
   subtitles?: string;
   /** Left out when there is no sub or dub to pick from. */
   dub?: boolean;
@@ -93,7 +95,7 @@ const keepSpeed = (bits: number) => {
   } catch {} // storage blocked
 };
 
-export function Player({ src, subtitles, dub, quality, qualities = [], onQuality = () => {}, startAt, title, previous, next, nextTitle, skips, onLength, autoplay, onProgress, onWatched, onError, children }: PlayerProps) {
+export function Player({ src, file, subtitles, dub, quality, qualities = [], onQuality = () => {}, startAt, title, previous, next, nextTitle, skips, onLength, autoplay, onProgress, onWatched, onError, children }: PlayerProps) {
   const router = useRouter();
   const [controller, setController] = useState<ComponentRef<typeof MediaController> | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -144,7 +146,7 @@ export function Player({ src, subtitles, dub, quality, qualities = [], onQuality
       video.defaultPlaybackRate = video.playbackRate; // or the next stream starts at 1x again
     };
 
-    if (Hls.isSupported()) {
+    if (!file && Hls.isSupported()) {
       const hls = new Hls({ enableWorker: true, startPosition: start || -1, fragLoadPolicy: PATIENCE, abrEwmaDefaultEstimate: speed() });
       let gaveUp = false;
       hls.loadSource(src);
@@ -168,21 +170,24 @@ export function Player({ src, subtitles, dub, quality, qualities = [], onQuality
         keepSpeed(hls.bandwidthEstimate);
         hls.destroy();
       };
-    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    } else if (file || video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = src;
       const onMeta = () => {
         if (start) video.currentTime = start;
         video.play().catch(() => {});
       };
+      const onFail = () => errorRef.current();
       video.addEventListener("loadedmetadata", onMeta);
+      video.addEventListener("error", onFail, { once: true });
       return () => {
         leave();
         video.removeEventListener("loadedmetadata", onMeta);
+        video.removeEventListener("error", onFail);
         video.removeAttribute("src");
         video.load();
       };
     }
-  }, [src]);
+  }, [src, file]);
 
   useEffect(() => {
     const video = videoRef.current;

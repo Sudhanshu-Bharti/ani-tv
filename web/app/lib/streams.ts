@@ -1,6 +1,8 @@
 export interface StreamData {
   url: string;
   subs?: string;
+  /** One whole video file, not a playlist. */
+  file?: boolean;
   host: string;
   quality: string;
   qualities: string[] | null;

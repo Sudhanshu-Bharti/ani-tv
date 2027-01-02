@@ -144,6 +144,7 @@ export default function WatchLayout({ children }: { children: ReactNode }) {
         <div className="relative isolate aspect-video overflow-hidden bg-black text-[#f4efe8] sm:rounded-md sideways:aspect-auto sideways:h-svh sideways:rounded-none">
           <Player
             src={stream?.url}
+            file={stream?.file}
             subtitles={stream?.subs}
             dub={dub}
             quality={quality === "auto" ? quality : stream?.quality}

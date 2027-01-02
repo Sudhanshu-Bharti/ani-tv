@@ -43,6 +43,8 @@ type Stream struct {
 	Sub       string   `json:"sub"`
 	// The sizes the player may move between by itself, tallest first; empty for a single size.
 	Rungs []Rung `json:"rungs"`
+	// One whole MP4 file rather than a playlist.
+	File bool `json:"file"`
 }
 
 // Rung is one size of a stream.
@@ -140,6 +142,7 @@ type link struct {
 	url, referer, origin string
 	audio, sub           string
 	from, info           string // the master playlist that lists it, and what that says about it
+	file                 bool   // a whole MP4 file, which comes without a playlist
 }
 
 func (l link) height() int { n, _ := strconv.Atoi(l.quality); return n }
@@ -207,6 +210,7 @@ func getLinks(ctx context.Context, s Show, ep int, dub bool) ([]link, error) {
 	if dub {
 		kinds = []string{"dub"}
 	}
+	var files []link // the first track's, for when no track has a playlist
 	for _, kind := range kinds {
 		var chunk string
 		for _, c := range strings.Split(tracks, `{track:"`) {
@@ -215,10 +219,17 @@ func getLinks(ctx context.Context, s Show, ep int, dub bool) ([]link, error) {
 				break
 			}
 		}
-		if out := trackLinks(ctx, chunk, hoisted); len(out) > 0 {
-			slices.SortStableFunc(out, func(a, b link) int { return cmp.Compare(b.height(), a.height()) })
+		out := trackLinks(ctx, chunk, hoisted)
+		slices.SortStableFunc(out, func(a, b link) int { return cmp.Compare(b.height(), a.height()) })
+		if slices.ContainsFunc(out, func(l link) bool { return !l.file }) {
 			return out, nil
 		}
+		if len(files) == 0 {
+			files = out
+		}
+	}
+	if len(files) > 0 {
+		return files, nil
 	}
 	return nil, errors.New("miruro: no sources for this episode")
 }
@@ -229,6 +240,7 @@ func trackLinks(ctx context.Context, chunk, hoisted string) []link {
 		url  string
 	}
 	var jobs []job
+	var files []link
 	for i, prov := range strings.Split(chunk, `{provider:"`) {
 		if i == 0 {
 			continue
@@ -260,14 +272,19 @@ func trackLinks(ctx context.Context, chunk, hoisted string) []link {
 					continue
 				}
 				f := formatRe.FindStringSubmatch(s)
-				if f == nil || !strings.Contains(f[1], "hls") {
-					continue // a web page with a player in it, or a whole file, which the player can't open
+				if f == nil {
+					continue // a web page with a player in it, not a video
 				}
 				b := base
 				if q := qualityRe.FindStringSubmatch(s); q != nil {
 					b.quality = q[1]
 				}
-				jobs = append(jobs, job{b, u[1]})
+				if strings.Contains(f[1], "hls") {
+					jobs = append(jobs, job{b, u[1]})
+				} else if strings.Contains(f[1], "mp4") {
+					b.url, b.file, b.quality = u[1], true, cmp.Or(b.quality, "default")
+					files = append(files, b)
+				}
 			}
 		}
 	}
@@ -307,7 +324,7 @@ func trackLinks(ctx context.Context, chunk, hoisted string) []link {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	return slices.Concat(res...)
+	return append(slices.Concat(res...), files...)
 }
 
 var (
@@ -468,6 +485,10 @@ func Resolve(ctx context.Context, anilistID, ep int, names []string, quality str
 	if ls = avoid(ls, failed); len(ls) == 0 {
 		return Stream{}, errors.New("miruro: every server for this episode failed")
 	}
+	// A file can't change size on the way and starts slower, so it's for when there is nothing else.
+	if slices.ContainsFunc(ls, func(l link) bool { return !l.file }) {
+		ls = slices.DeleteFunc(ls, func(l link) bool { return l.file })
+	}
 	l := pick(ls, quality)
 	var heights []string
 	for _, o := range ls {
@@ -488,6 +509,7 @@ func Resolve(ctx context.Context, anilistID, ep int, names []string, quality str
 		Audio:   l.audio,
 		Sub:     l.sub,
 		Rungs:   sizes,
+		File:    l.file,
 	}, nil
 }
 
