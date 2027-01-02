@@ -12,6 +12,9 @@ import (
 )
 
 func TestTrending(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs the internet")
+	}
 	c := New(t.TempDir())
 	ms, err := c.Trending(context.Background())
 	if err != nil {
@@ -29,6 +32,9 @@ func TestTrending(t *testing.T) {
 }
 
 func TestSearch(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs the internet")
+	}
 	c := New(t.TempDir())
 	ms, err := c.Search(context.Background(), "frieren")
 	if err != nil {
@@ -50,6 +56,9 @@ func TestSearch(t *testing.T) {
 }
 
 func TestSearch_popularFirst(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs the internet")
+	}
 	ms, err := New(t.TempDir()).Search(context.Background(), "demon slayer")
 	if err != nil {
 		t.Fatal(err)
@@ -60,12 +69,18 @@ func TestSearch_popularFirst(t *testing.T) {
 }
 
 func TestGet_missing(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs the internet")
+	}
 	if _, err := New(t.TempDir()).Get(context.Background(), 99999999); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound, got %v", err)
 	}
 }
 
 func TestGet(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs the internet")
+	}
 	c := New(t.TempDir())
 	m, err := c.Get(context.Background(), 154587)
 	if err != nil {

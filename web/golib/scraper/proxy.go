@@ -5,13 +5,13 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
-	"embed"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -29,15 +29,16 @@ type grant struct {
 	Expires int64  `json:"e"`
 }
 
-// npm run build puts a new key in key/stream, which every server of that build then shares.
-//
-//go:embed all:key
-var keyDir embed.FS
+// Carries the video itself: see worker/. Vercel's free plan has room for about 20 episodes a month.
+const videoWorker = "https://ani-tv-video.shubham01legend.workers.dev/"
 
 // sealer encrypts links, so nobody can write one that makes the proxy fetch an address of their choice.
 var sealer = sync.OnceValue(func() cipher.AEAD {
-	key, err := keyDir.ReadFile("key/stream")
-	if err != nil { // not built with npm: next dev, tests
+	key, err := base64.StdEncoding.DecodeString(os.Getenv("STREAM_KEY"))
+	if err != nil {
+		panic(fmt.Errorf("STREAM_KEY: %w", err))
+	}
+	if len(key) == 0 { // one process on someone's own computer needs no shared key
 		key = make([]byte, 32)
 		rand.Read(key)
 	}
@@ -118,6 +119,9 @@ func proxyPlaylist(w http.ResponseWriter, r *http.Request, g grant, target strin
 func writePlaylist(w http.ResponseWriter, g grant, body, baseURL string) {
 	proxied := func(u string) string {
 		seg := grant{URL: resolveURL(u, baseURL), Referer: g.Referer, Origin: g.Origin, Expires: g.Expires}
+		if os.Getenv("STREAM_KEY") != "" && !isPlaylist(seg.URL) {
+			return videoWorker + seg.seal()
+		}
 		return "/api/proxy/" + seg.seal() + "/seg"
 	}
 
@@ -136,6 +140,10 @@ func writePlaylist(w http.ResponseWriter, g grant, body, baseURL string) {
 
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 	fmt.Fprint(w, strings.Join(lines, "\n"))
+}
+
+func isPlaylist(u string) bool {
+	return strings.HasSuffix(u, ".m3u8") || strings.Contains(u, ".m3u8?")
 }
 
 func resolveURL(u, baseURL string) string {
@@ -172,7 +180,7 @@ func proxySegment(w http.ResponseWriter, r *http.Request, g grant) {
 	}
 
 	ct := "application/octet-stream"
-	if strings.HasSuffix(target, ".m3u8") || strings.Contains(target, ".m3u8?") {
+	if isPlaylist(target) {
 		writePlaylist(w, g, string(body), target)
 		return
 	}
@@ -257,5 +265,8 @@ func fetchWithHeaders(ctx context.Context, target, referer, origin string) ([]by
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return nil, fmt.Errorf("video server: HTTP %d", resp.StatusCode)
+	}
 	return io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 }

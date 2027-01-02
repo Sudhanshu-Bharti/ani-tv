@@ -1,7 +1,6 @@
 package route
 
 import (
-	"encoding/json"
 	"net/http"
 	"time"
 
@@ -14,6 +13,5 @@ func GET(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 502)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(all)
+	server.JSON(w, all)
 }

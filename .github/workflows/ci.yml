@@ -24,3 +24,18 @@ jobs:
           # empty = those publishers stay off, as in a release without the secrets
           WINGET_GITHUB_TOKEN: ""
           AUR_KEY: ""
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: web/go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # -short skips the tests that ask AniList and the video sites: those fail when a site is down, not the code
+      - run: go test -short ./golib/...
+        working-directory: web
+      - run: for t in web/app/lib/*.test.mjs worker/*.test.mjs; do echo "$t"; node "$t"; done

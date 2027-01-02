@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Dela_Gothic_One, Zen_Kaku_Gothic_New } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import { Sync } from "./components/anilist";
 import { Nav } from "./components/nav";
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             Light switch and pen marks by <a href="https://opensourceui.in" className="py-3 underline underline-offset-4">OpenSourceUI</a>
           </p>
         </footer> */}
+        {process.env.VERCEL && <Analytics />}
       </body>
     </html>
   );
