@@ -13,6 +13,10 @@ function settle() {
   delete document.documentElement.dataset.way;
   document.documentElement.style.viewTransitionName = "";
 }
+function settleIn(ms: number) {
+  clearTimeout(timer);
+  timer = window.setTimeout(settle, ms);
+}
 
 let arrived = () => {};
 let sliding = false;
@@ -54,12 +58,12 @@ export default function Slide({ children }: { children: ReactNode }) {
     settle();
     document.documentElement.dataset.way = way;
     document.documentElement.style.viewTransitionName = "root"; // or React leaves the screen still when only the page has changed
-    timer = window.setTimeout(settle, SLIDE + 200);
+    settleIn(5000); // in case the slide never starts
   }, [way]);
 
   if (!way) return children;
   return (
-    <ViewTransition enter="page" default="none">
+    <ViewTransition enter="page" default="none" onEnter={() => settleIn(SLIDE + 200)}>
       <div className="page">{children}</div>
     </ViewTransition>
   );
