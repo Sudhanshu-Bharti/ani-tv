@@ -1,11 +1,11 @@
 package route
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 
 	"ani-tv-web/golib/scraper"
+	"ani-tv-web/golib/server"
 )
 
 func GET(w http.ResponseWriter, r *http.Request) {
@@ -25,6 +25,5 @@ func GET(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 502)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(eps)
+	server.JSON(w, eps)
 }

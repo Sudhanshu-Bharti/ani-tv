@@ -54,8 +54,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ path
     if (full === "search") return await search(req);
     if (full.startsWith("video/")) return await video(full.slice(6));
     if (full.startsWith("stream/")) return await stream(full.slice(7), req.nextUrl.searchParams.has("fresh"));
-    if (full.startsWith("hls/")) return hlsProxy(full.slice(4));
-    if (full.startsWith("cdn/")) return cdnProxy(full.slice(4));
     return NextResponse.json({ error: "unknown route" }, { status: 404 });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 502 });
@@ -100,16 +98,19 @@ async function shop(): Promise<Shop> {
 
 const card = ({ slug, name, cover_url }: Title) => ({ slug, name, cover_url });
 
+// The same for every visitor, so Vercel's network can answer instead of reading the 4.5 MB catalog again.
+const shared = (body: unknown) => NextResponse.json(body, { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=10800" } });
+
 async function catalog() {
   const { rows } = await shop();
-  return NextResponse.json(rows.map((r) => ({ title: r.title, items: r.items.map(card) })));
+  return shared(rows.map((r) => ({ title: r.title, items: r.items.map(card) })));
 }
 
 async function search(req: NextRequest) {
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
   const { rows } = await shop();
   const shown = [...new Map(rows.flatMap((r) => r.items).map((t) => [t.slug, t])).values()];
-  return NextResponse.json(shown.filter((t) => matches(t, q)).map(card));
+  return shared(shown.filter((t) => matches(t, q)).map(card));
 }
 
 async function video(slug: string) {
@@ -117,47 +118,13 @@ async function video(slug: string) {
   const t = titles.get(slug);
   if (!t) return NextResponse.json({ error: "not found" }, { status: 404 });
   const next = sibling(slug, 1, titles), previous = sibling(slug, -1, titles);
-  return NextResponse.json({ ...card(t), tags: t.tags, next: next && card(next), previous: previous && card(previous) });
+  return shared({ ...card(t), tags: t.tags, next: next && card(next), previous: previous && card(previous) });
 }
 
 async function stream(slug: string, fresh: boolean) {
   if (!(await shop()).titles.has(slug)) return NextResponse.json({ error: "not found" }, { status: 404 });
   const hlsPath = await getStreamUrl(slug, fresh);
   if (!hlsPath) return NextResponse.json({ error: "stream unavailable" }, { status: 502 });
-  const proxyUrl = `/api/hanime${hlsPath.startsWith("/") ? hlsPath : `/${hlsPath}`}`;
-  return NextResponse.json({ slug, stream_url: proxyUrl });
-}
-
-async function hlsProxy(hlsPath: string) {
-  // Proxy through the Worker to bypass Cloudflare on hanime.tv HLS
-  const r = await fetch(`${WORKER_URL}/proxy/hls/${hlsPath}`);
-  if (!r.ok) return new NextResponse(null, { status: r.status });
-  const ct = r.headers.get("content-type") ?? "application/octet-stream";
-  if (ct.toLowerCase().includes("mpegurl") || hlsPath.endsWith(".m3u8")) {
-    let text = await r.text();
-    // Rewrite absolute URLs through our cdn proxy
-    text = text.replace(/https?:\/\/[^\s"]+/g, (url) => `/api/hanime/cdn/${encodeURIComponent(url)}`);
-    // Also rewrite Worker-relative paths
-    text = text.replace(/\/proxy\/cdn\/[^\s"]+/g, (p) => `/api/hanime/cdn/${encodeURIComponent(p.replace("/proxy/cdn/", ""))}`);
-    return new NextResponse(text, {
-      status: 200,
-      headers: { "Content-Type": "application/x-mpegURL", "Access-Control-Allow-Origin": "*" },
-    });
-  }
-  return new NextResponse(r.body, {
-    status: 200,
-    headers: { "Content-Type": ct, "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=300" },
-  });
-}
-
-async function cdnProxy(encodedUrl: string) {
-  const url = decodeURIComponent(encodedUrl);
-  // Proxy through Worker for Cloudflare bypass
-  const r = await fetch(`${WORKER_URL}/proxy/cdn/${encodeURIComponent(url)}`);
-  if (!r.ok) return new NextResponse(null, { status: r.status });
-  const ct = r.headers.get("content-type") ?? "application/octet-stream";
-  return new NextResponse(r.body, {
-    status: 200,
-    headers: { "Content-Type": ct, "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=3600" },
-  });
+  // Straight from the Worker: video through here would count against Vercel's limits.
+  return NextResponse.json({ slug, stream_url: `${WORKER_URL}/proxy/${hlsPath.replace(/^\//, "")}` });
 }

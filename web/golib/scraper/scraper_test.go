@@ -11,6 +11,9 @@ import (
 )
 
 func TestSearch(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs the internet")
+	}
 	shows, err := Search(context.Background(), "frieren")
 	if err != nil {
 		t.Fatal(err)
@@ -31,6 +34,9 @@ func TestSearch(t *testing.T) {
 }
 
 func TestEpisodes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs the internet")
+	}
 	eps, err := Episodes(context.Background(), "frieren", 154587)
 	if err != nil {
 		t.Fatal(err)
