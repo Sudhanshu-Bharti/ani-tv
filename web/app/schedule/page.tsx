@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { Tabs } from "radix-ui";
 import { coverOf, getJSON, peek, titleOf } from "../lib/media";
 import { weekOf, type Scheduled, type Slot } from "../lib/schedule";
 import { useLibrary } from "../lib/use-library";
 import { useRoom } from "../lib/use-room";
+import { ShowLink } from "../components/show-link";
 import { TabTitle } from "../components/tab-title";
 import { PenCircle } from "../components/opensourceui/pen-circle";
 
@@ -86,7 +86,7 @@ function Row({ slot, mine }: { slot: Slot; mine: boolean }) {
   const what = through > episode ? `Episodes ${episode} to ${through}` : `Episode ${episode}`;
   return (
     <li className="border-t-2 border-line">
-      <Link href={`/show/${media.id}`} className="flex h-full items-center gap-4 py-4 hover:bg-wash">
+      <ShowLink id={media.id} className="flex h-full items-center gap-4 py-4 hover:bg-wash">
         <img src={coverOf(media)} alt="" loading="lazy" className="h-[98px] w-[70px] shrink-0 rounded-[3px] bg-wash object-cover" />
         <span className="min-w-0">
           <time dateTime={at.toISOString()} className="block text-[16px] font-bold tabular-nums">
@@ -102,7 +102,7 @@ function Row({ slot, mine }: { slot: Slot; mine: boolean }) {
             )}
           </span>
         </span>
-      </Link>
+      </ShowLink>
     </li>
   );
 }

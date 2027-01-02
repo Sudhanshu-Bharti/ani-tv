@@ -1,7 +1,7 @@
 import { Fragment, type CSSProperties } from "react";
-import Link from "next/link";
 import type { Media } from "../lib/types";
 import { coverOf, episodesOf, titleOf } from "../lib/media";
+import { ShowLink } from "./show-link";
 import { Icon } from "./typicon";
 
 /** The seasons either side of this one, in the order to watch them. */
@@ -36,7 +36,7 @@ export function WatchOrder({ media }: { media: Media }) {
             <Fragment key={m.id}>
               {i > 0 && <li aria-hidden className="order-next"><Icon name="right" /></li>}
               <li className="order-show" aria-current={here || undefined}>
-                {here ? <div>{body}</div> : <Link href={`/show/${m.id}`} className="group">{body}</Link>}
+                {here ? <div>{body}</div> : <ShowLink id={m.id} className="group">{body}</ShowLink>}
               </li>
             </Fragment>
           );

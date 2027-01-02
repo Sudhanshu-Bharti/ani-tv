@@ -290,3 +290,6 @@
   .group:is(:hover, :focus-visible) .case-box { transform: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* An address with filters mustn't flash the unfiltered page first. */
+[data-filtered] .unfiltered { visibility: hidden; }
