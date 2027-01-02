@@ -18,6 +18,7 @@ export function Genres({ isShown }: { isShown: (id: number) => boolean }) {
   const [genre, setGenre] = useState(lastGenre);
   const [shows, setShows] = useState<Media[] | null>(() => peek<Media[]>(urlOf(genre)));
   const [failed, setFailed] = useState(false);
+  const [moved, setMoved] = useState(false); // what is there when the page opens just stands there
   const all = `/search?genre=${encodeURIComponent(genre)}`;
 
   useEffect(() => {
@@ -43,7 +44,10 @@ export function Genres({ isShown }: { isShown: (id: number) => boolean }) {
         <h2>Pick a genre</h2>
         <Link href={all} className="more">All {genre.toLowerCase()}</Link>
       </div>
-      <Tabs.Root value={genre} onValueChange={setGenre} orientation="vertical" activationMode="manual" className="grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-8 max-sm:gap-y-4 lg:grid-cols-[230px_minmax(0,1fr)]">
+      <Tabs.Root value={genre} onValueChange={(g) => {
+        setGenre(g);
+        setMoved(true);
+      }} orientation="vertical" activationMode="manual" className="grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-8 max-sm:gap-y-4 lg:grid-cols-[230px_minmax(0,1fr)]">
         <Tabs.List aria-label="Genres" className="genres">
           {GENRES.map((g) => (
             <Tabs.Trigger key={g} value={g} className="genre">{g}</Tabs.Trigger>
@@ -53,7 +57,7 @@ export function Genres({ isShown }: { isShown: (id: number) => boolean }) {
           {failed && !shows ? (
             <p className="text-[19px]">These didn&rsquo;t load. <Link href={all} className="font-bold underline decoration-2 underline-offset-[6px]">Open {genre.toLowerCase()} in Browse</Link></p>
           ) : (
-            <div className="genre-shows rail">
+            <div key={shows ? genre : ""} className={`genre-shows rail ${moved && shows ? "arrive" : ""}`}>
               {shows ? shows.slice(0, COUNT).map((m) => <MediaPoster key={m.id} media={m} onShelf={isShown(m.id)} />) : <PosterGhosts count={COUNT} />}
             </div>
           )}

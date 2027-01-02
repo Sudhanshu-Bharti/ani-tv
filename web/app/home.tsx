@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Media } from "./lib/types";
-import { episodesOf, getJSON, infoOf, peek, remember, synopsisOf, titleOf } from "./lib/media";
+import { episodesOf, getJSON, peek, remember, synopsisOf, titleOf } from "./lib/media";
 import type { Season } from "./lib/seasons";
 import { useLibrary } from "./lib/use-library";
 import { useRoom } from "./lib/use-room";
@@ -14,6 +14,7 @@ import { Genres } from "./components/genres";
 import { NewEpisodes } from "./components/new-episodes";
 import { MediaPoster } from "./components/poster";
 import { PlayButton } from "./components/play-button";
+import { SaveButton } from "./components/save-button";
 import { Shelf } from "./components/shelf";
 import { AudioChoice } from "./components/ui";
 
@@ -94,14 +95,17 @@ export function Home({ season, found }: { season: Season; found: { trending: Med
 
 function Trending({ shows, failed, onRetry }: { shows: Media[]; failed: boolean; onRetry: () => void }) {
   const router = useRouter();
-  const { library, toggleWatchLater } = useLibrary();
   const [at, setAt] = useState(lastAt);
+  const [turned, setTurned] = useState(false);
   const n = shows.length;
   const show: Media | undefined = shows[((at % n) + n) % n];
 
-  const turnTo = useCallback((to: number) => setAt((lastAt = Math.round(to))), []);
+  const turnTo = useCallback((to: number) => {
+    setAt((lastAt = Math.round(to)));
+    setTurned(true);
+  }, []);
   const open = () => show && router.push(`/show/${show.id}`);
-  useRoom(show?.coverImage.color);
+  useRoom(show?.coverImage.color, turned ? 450 : 0); // once the tape is out
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -125,7 +129,6 @@ function Trending({ shows, failed, onRetry }: { shows: Media[]; failed: boolean;
   }
 
   const title = show ? titleOf(show.title) : "";
-  const saved = show ? library.watchLater.includes(show.id) : false;
 
   return (
     <section aria-label="Trending now">
@@ -149,13 +152,10 @@ function Trending({ shows, failed, onRetry }: { shows: Media[]; failed: boolean;
               </p>
             </div>
             <div className="grid gap-5 lg:pt-2">
-              <p className="line-clamp-3 max-w-[60ch] text-[17px] leading-relaxed short:hidden">{synopsisOf(show)}</p>
+              <p key={show.id} className={`${turned ? "arrive" : ""} line-clamp-3 max-w-[60ch] text-[17px] leading-relaxed short:hidden`}>{synopsisOf(show)}</p>
               <div className="actions flex flex-wrap gap-3">
                 <PlayButton media={show} />
-                <button onClick={() => toggleWatchLater(infoOf(show))} aria-pressed={saved} className="btn btn-line max-sm:w-[60px] max-sm:!flex-none max-sm:px-0">
-                  <Icon name={saved ? "tick" : "plus"} className="h-6 w-6 sm:-ml-1" />
-                  <span className="max-sm:sr-only">{saved ? "In my list" : "Add to my list"}</span>
-                </button>
+                <SaveButton media={show} small />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <AudioChoice />

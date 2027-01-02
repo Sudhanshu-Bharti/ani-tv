@@ -1,19 +1,22 @@
 "use client";
 
+import { useRef } from "react";
 import { ReachLink } from "./reach-link";
 import { Icon } from "./typicon";
 import type { Library, LibraryShow } from "../lib/types";
 import { smaller } from "../lib/media";
+import { takeOut } from "../lib/motion";
 import { nextEpisode, resumeFraction, useLibrary } from "../lib/use-library";
 
 /** A tape left in the machine: its reels show how far through the episode you got. */
 export function Cassette({ show, library }: { show: LibraryShow; library: Library }) {
   const { stopWatching } = useLibrary();
+  const box = useRef<HTMLDivElement>(null);
   const ep = nextEpisode(library, show.id);
   const done = resumeFraction(show, ep);
   const left = done ? Math.max(1, Math.round((show.resumeDur - show.resumeAt) / 60)) : 0;
   return (
-    <div className="relative">
+    <div ref={box} className="relative">
       <ReachLink href={`/watch/${show.id}/${ep}`} className="cassette" style={{ "--tape": show.color || "var(--show)" } as React.CSSProperties}>
         <span className="flex gap-3 rounded-md bg-[#fffdf7] p-3 text-[#1a1410]">
           {show.cover && <img src={smaller(show.cover, "medium")} alt="" loading="lazy" className="h-20 w-14 shrink-0 rounded-[2px] object-cover" />}
@@ -33,7 +36,7 @@ export function Cassette({ show, library }: { show: LibraryShow; library: Librar
         </svg>
       </ReachLink>
       <button
-        onClick={() => stopWatching(show.id)}
+        onClick={() => takeOut(box.current, () => stopWatching(show.id))}
         aria-label={`Remove ${show.title} from Continue watching`}
         title="Remove"
         className="absolute top-3 right-3 grid h-11 w-11 place-items-center rounded-md text-[#1a1410] hover:bg-black/10 focus-visible:!outline-[#1a1410]"

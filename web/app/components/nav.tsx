@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAdult } from "../lib/adult";
 import { lightsOn } from "../lib/lights";
+import { spread } from "../lib/motion";
 import { leave, parentOf, stepsBack } from "../lib/trail";
 import { useNewEpisodes } from "../lib/use-new";
 import { returnTo, toTop, useAppBar, useStatusBar } from "./app-bar";
@@ -72,7 +73,9 @@ export function Nav() {
 
   const flip = (on: boolean) => {
     setLights(on);
-    document.documentElement.dataset.lights = on ? "on" : "off";
+    spread(document.querySelector(".bar [role=switch]"), () => {
+      document.documentElement.dataset.lights = on ? "on" : "off";
+    });
     try {
       localStorage.setItem("ani-tv-lights", on ? "on" : "off");
     } catch {} // storage blocked: it lasts until the page reloads
