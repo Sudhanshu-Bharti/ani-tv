@@ -57,5 +57,8 @@ func resolveStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
+	// Shared by everyone who plays this episode, because the video site refuses us when asked too often.
+	// As long as KEEP in streams.ts: the links don't last. A server that dies is left by asking with failed=, which is another address.
+	w.Header().Set("Cache-Control", "public, s-maxage=600")
 	json.NewEncoder(w).Encode(resp)
 }

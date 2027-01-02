@@ -7,9 +7,10 @@ import { Nav } from "./components/nav";
 import { lightsOn } from "./lib/lights";
 import { SITE } from "./lib/site";
 
-// preload is off so the Japanese slices ship too; the browser fetches only the ones a title needs
+// preload is off so the Japanese slices ship too; the browser fetches only the ones a title needs.
+// With it on, Next takes all 119 slices of the second weight for Latin and fetches every one up front.
 const dela = Dela_Gothic_One({ weight: "400", preload: false, variable: "--font-dela" });
-const zen = Zen_Kaku_Gothic_New({ weight: ["500", "700"], subsets: ["latin"], variable: "--font-zen" });
+const zen = Zen_Kaku_Gothic_New({ weight: ["500", "700"], preload: false, variable: "--font-zen" });
 
 const description = "Watch anime in your browser. No account, no ads, no bedtime.";
 
