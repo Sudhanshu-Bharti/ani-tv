@@ -1,6 +1,6 @@
 import { Fragment, type CSSProperties } from "react";
 import type { Media } from "../lib/types";
-import { coverOf, episodesOf, titleOf } from "../lib/media";
+import { coverOf, episodesOf, smaller, titleOf } from "../lib/media";
 import { ShowLink } from "./show-link";
 import { Icon } from "./typicon";
 
@@ -24,7 +24,7 @@ export function WatchOrder({ media }: { media: Media }) {
           const body = (
             <>
               <span className="case" style={{ "--tape": m.coverImage.color || undefined } as CSSProperties}>
-                <span className="case-box"><img src={coverOf(m)} alt="" loading="lazy" /></span>
+                <span className="case-box"><img src={smaller(coverOf(m), "medium")} alt="" loading="lazy" /></span>
               </span>
               <span className="min-w-0">
                 <span className="line-clamp-3 text-[16px] leading-snug font-bold group-hover:underline group-hover:decoration-2 group-hover:underline-offset-4">{titleOf(m.title)}</span>

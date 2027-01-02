@@ -41,6 +41,18 @@ export function pose(r: number) {
   return { open: 0, x: k < 0 ? middle - clear + (k + 1) * STEP : middle + clear + (k - 2) * STEP };
 }
 
+/** A tape's styles there. Sized by CSS, so the server can write them without knowing the screen. */
+export function stand(r: number, lift = 0, tiltX = 0, tiltY = 0): Record<string, string> {
+  const { open, x } = pose(r);
+  return {
+    transform:
+      `translate3d(calc(var(--H) * ${x.toFixed(4)}), calc(var(--H) * ${(-open * 0.03 - lift * 0.05).toFixed(4)}), calc(var(--H) * ${(open * 0.2).toFixed(4)})) ` +
+      `rotateZ(${(-4 * open).toFixed(3)}deg) rotateX(${(tiltX * open).toFixed(3)}deg) rotateY(${((-90 + tiltY) * open).toFixed(3)}deg)`,
+    "--spine-shade": (open * 0.55).toFixed(3),
+    "--front-shade": ((1 - open) * 0.5).toFixed(3),
+  };
+}
+
 /** The name on a spine: the part before the subtitle, unless that says too little. */
 export function spineTitle(title: string): string {
   const short = title.split(/: | - /)[0];

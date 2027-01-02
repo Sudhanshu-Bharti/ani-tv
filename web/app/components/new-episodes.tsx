@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import { smaller } from "../lib/media";
 import { nextEpisode, useLibrary } from "../lib/use-library";
 import { useNewEpisodes } from "../lib/use-new";
 import { PenCircle } from "./opensourceui/pen-circle";
+import { ReachLink } from "./reach-link";
 
 export function NewEpisodes({ className = "" }: { className?: string }) {
   const { library } = useLibrary();
@@ -18,9 +19,9 @@ export function NewEpisodes({ className = "" }: { className?: string }) {
           const next = nextEpisode(library, show.id);
           return (
             <li key={show.id} className="border-t-2 border-line">
-              <Link href={`/watch/${show.id}/${next}`} className="flex h-full items-center gap-4 py-4 hover:bg-wash">
+              <ReachLink href={`/watch/${show.id}/${next}`} className="flex h-full items-center gap-4 py-4 hover:bg-wash">
                 {show.cover ? (
-                  <img src={show.cover} alt="" loading="lazy" className="h-[98px] w-[70px] shrink-0 rounded-[3px] object-cover" />
+                  <img src={smaller(show.cover, "medium")} alt="" loading="lazy" className="h-[98px] w-[70px] shrink-0 rounded-[3px] object-cover" />
                 ) : (
                   <span className="h-[98px] w-[70px] shrink-0 rounded-[3px] bg-wash" />
                 )}
@@ -32,7 +33,7 @@ export function NewEpisodes({ className = "" }: { className?: string }) {
                   </span>
                   {next < latest && <span className="mt-1 block text-[15px] text-soft">You&rsquo;re on episode {next}</span>}
                 </span>
-              </Link>
+              </ReachLink>
             </li>
           );
         })}

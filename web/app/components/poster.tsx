@@ -1,6 +1,6 @@
 import { ViewTransition, type CSSProperties, type ReactNode } from "react";
 import type { Media } from "../lib/types";
-import { coverOf, episodesOf, scoreOf, titleOf } from "../lib/media";
+import { coverOf, episodesOf, scoreOf, smaller, titleOf } from "../lib/media";
 import { ShowLink } from "./show-link";
 
 interface PosterProps {
@@ -20,7 +20,8 @@ export function Poster({ id, title, cover, color, onShelf, children }: PosterPro
       <span className="case" style={color ? ({ "--tape": color } as CSSProperties) : undefined}>
         <span className="case-box">
           <ViewTransition key={name} name={name} share="tape-out" default="none">
-            <img src={cover} alt="" loading="lazy" />
+            {/* Phones say 100px, less than it is, so their sharp screens settle for the 230 pixel copy. */}
+            <img src={smaller(cover, "medium")} srcSet={`${smaller(cover, "medium")} 230w, ${cover} 460w`} sizes="(width < 640px) 100px, 210px" alt="" loading="lazy" />
           </ViewTransition>
         </span>
       </span>

@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { blurb, lastOut, similarTo, synopsisOf, untilAir } from "./media.ts";
+import { blurb, lastOut, similarTo, smaller, synopsisOf, untilAir } from "./media.ts";
 
 const now = Date.now() / 1000;
 const airing = (at) => ({ status: "RELEASING", nextAiringEpisode: { episode: 6, airingAt: at } });
@@ -25,3 +25,8 @@ assert.equal(blurb("Tom &amp; Jerry&#039;s <i>big</i><br><br>day.\n(Source: Crun
 assert.equal(blurb("one two three", 9), "one two…", "cut between words");
 assert.equal(blurb(null), "");
 assert.equal(synopsisOf({ description: "He&rsquo;s back&mdash;5 < 6 &#9733; <b>bold</b> &unknown;" }), "He’s back—5 < 6 ★ bold &unknown;");
+
+const cover = (size) => `https://s4.anilist.co/file/anilistcdn/media/anime/cover/${size}/bx21.jpg`;
+assert.equal(smaller(cover("large"), "medium"), cover("medium"));
+assert.equal(smaller(cover("medium"), "small"), cover("small"), "a few shows have no large cover");
+assert.equal(smaller("https://else.where/a.jpg", "small"), "https://else.where/a.jpg");

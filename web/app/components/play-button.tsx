@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import type { Media } from "../lib/types";
 import { airDate, askFor, lastOut } from "../lib/media";
 import { findEarly } from "../lib/streams";
 import { nextEpisode, useLibrary } from "../lib/use-library";
 import { PenCircle } from "./opensourceui/pen-circle";
+import { ReachLink } from "./reach-link";
 import { Icon } from "./typicon";
 
 /** Plays the episode you're up to, or says when it airs if you've seen everything that's out. */
@@ -26,9 +26,9 @@ export function PlayButton({ media }: { media: Media }) {
   }
   const reach = () => findEarly({ show: askFor(media), ep, ...library.settings });
   return (
-    <Link href={`/watch/${media.id}/${ep}`} onPointerEnter={reach} onFocus={reach} className="btn">
+    <ReachLink href={`/watch/${media.id}/${ep}`} onReach={reach} className="btn">
       <Icon name="play" className="-ml-2 h-7 w-7" />
       {library.completed.includes(media.id) ? "Watch again" : `${show?.lastEp || show?.resumeEp ? "Continue" : "Play"} episode ${ep}`}
-    </Link>
+    </ReachLink>
   );
 }

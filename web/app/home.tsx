@@ -94,7 +94,7 @@ export function Home({ season, found }: { season: Season; found: { trending: Med
 
 function Trending({ shows, failed, onRetry }: { shows: Media[]; failed: boolean; onRetry: () => void }) {
   const router = useRouter();
-  const { library, ready, toggleWatchLater } = useLibrary();
+  const { library, toggleWatchLater } = useLibrary();
   const [at, setAt] = useState(lastAt);
   const n = shows.length;
   const show: Media | undefined = shows[((at % n) + n) % n];
@@ -129,7 +129,7 @@ function Trending({ shows, failed, onRetry }: { shows: Media[]; failed: boolean;
 
   return (
     <section aria-label="Trending now">
-      <Shelf shows={ready && n ? shows : BLANKS} at={at} onTurn={turnTo} onOpen={open} />
+      <Shelf shows={n ? shows : BLANKS} at={at} onTurn={turnTo} onOpen={open} />
       <div className="wrap mt-6 grid items-start gap-x-14 gap-y-6 short:mt-4 short:gap-y-4 sideways:grid-cols-2 lg:min-h-[270px] lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         {!show && (
           <div aria-hidden>

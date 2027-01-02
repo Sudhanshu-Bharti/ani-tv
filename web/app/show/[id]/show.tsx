@@ -4,7 +4,7 @@ import { ViewTransition, useCallback, useEffect, useState, type CSSProperties } 
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Media, ScraperEpisode } from "../../lib/types";
-import { coverOf, episodesOf, episodesURL, getJSON, infoOf, peek, recall, remember, scoreOf, synopsisOf, titleOf } from "../../lib/media";
+import { coverOf, episodesOf, episodesURL, getJSON, infoOf, peek, recall, remember, scoreOf, smaller, synopsisOf, titleOf } from "../../lib/media";
 import { useLibrary } from "../../lib/use-library";
 import { useRoom } from "../../lib/use-room";
 import { Episodes } from "../../components/episodes";
@@ -91,7 +91,8 @@ export function Show({ id, found }: { id: number; found?: Media }) {
           <div className="case md:sticky md:top-8" style={{ "--tape": media.coverImage.color || undefined } as CSSProperties}>
             <div className="case-box -rotate-3">
               <ViewTransition name={`cover-${id}`} share="tape-out" default="none">
-                <img src={coverOf(media)} alt="" />
+                {/* The copy the last page had shows until the full one is here. onLoad is there so that React doesn't hold the slide for it. */}
+                <img src={coverOf(media)} alt="" onLoad={() => {}} style={{ backgroundImage: `url("${smaller(coverOf(media), "medium")}")`, backgroundSize: "cover" }} />
               </ViewTransition>
             </div>
           </div>

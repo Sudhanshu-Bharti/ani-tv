@@ -20,6 +20,9 @@ export const recall = (id: number) => seen.get(id) ?? null;
 
 export const coverOf = (m: Pick<Media, "coverImage">) => m.coverImage.extraLarge || m.coverImage.large;
 
+/** AniList's own smaller copies of a cover: medium is 230 pixels wide, small 100. The full one can be 700 KB. */
+export const smaller = (cover: string, size: "medium" | "small") => cover.replace(/\/cover\/(large|medium)\//, `/cover/${size}/`);
+
 export const titleOf = (t: Media["title"]) => t.english || t.romaji;
 
 const ENTITIES: Record<string, string> = {
