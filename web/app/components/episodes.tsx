@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import type { Media, ScraperEpisode } from "../lib/types";
 import { airDate, askFor, infoOf, lastOut, untilAir } from "../lib/media";
+import { stamp } from "../lib/motion";
 import { findEarly } from "../lib/streams";
 import { nextEpisode, resumeFraction, useLibrary } from "../lib/use-library";
 import { PenCircle } from "./opensourceui/pen-circle";
@@ -73,7 +74,7 @@ export function Episodes({ media, scraped, current }: { media: Media; scraped: S
                     alt=""
                     loading="lazy"
                     onError={(e) => (e.currentTarget.style.display = "none")}
-                    className={`absolute inset-0 h-full w-full object-cover ${watched ? "brightness-60 saturate-0" : ""}`}
+                    className={`absolute inset-0 h-full w-full object-cover transition-[filter] duration-300 ${watched ? "brightness-60 saturate-0" : ""}`}
                   />
                 )}
                 {done > 0 && !watched && <Meter value={done} className="absolute inset-x-3 bottom-3" />}
@@ -104,14 +105,15 @@ export function Episodes({ media, scraped, current }: { media: Media; scraped: S
               )}
               {!locked && (
                 <button
-                  onClick={() => {
+                  onClick={(e) => {
+                    stamp(e.currentTarget.firstElementChild);
                     setWatched(infoOf(media), [n], !watched);
                     setTicked(watched ? 0 : n);
                   }}
                   aria-pressed={!!watched}
                   aria-label={`Episode ${n} watched`}
                   title={watched ? "Mark as not watched" : "Mark as watched"}
-                  className={`absolute grid h-11 w-11 place-items-center rounded-md max-[479px]:top-[9px] max-[479px]:right-0 min-[480px]:top-2 min-[480px]:right-2 ${
+                  className={`give absolute grid h-11 w-11 place-items-center rounded-md max-[479px]:top-[9px] max-[479px]:right-0 min-[480px]:top-2 min-[480px]:right-2 ${
                     watched ? "bg-ink text-room" : "bg-room text-ink max-[479px]:shadow-[inset_0_0_0_2px_var(--line)]"
                   }`}
                 >
@@ -119,7 +121,7 @@ export function Episodes({ media, scraped, current }: { media: Media; scraped: S
                 </button>
               )}
               {n === ticked && earlier.length > 0 && (
-                <button onClick={() => setWatched(infoOf(media), earlier, true)} className="more">
+                <button onClick={() => setWatched(infoOf(media), earlier, true)} className="more arrive">
                   {earlier.length === 1 ? `Mark episode ${earlier[0]} too` : `Mark the ${earlier.length} before it too`}
                 </button>
               )}

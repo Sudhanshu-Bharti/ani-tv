@@ -4,14 +4,14 @@ import { ViewTransition, useCallback, useEffect, useState, type CSSProperties } 
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Media, ScraperEpisode } from "../../lib/types";
-import { coverOf, episodesOf, episodesURL, getJSON, infoOf, peek, recall, remember, scoreOf, smaller, synopsisOf, titleOf } from "../../lib/media";
+import { coverOf, episodesOf, episodesURL, getJSON, peek, recall, remember, scoreOf, smaller, synopsisOf, titleOf } from "../../lib/media";
 import { useLibrary } from "../../lib/use-library";
 import { useRoom } from "../../lib/use-room";
 import { Episodes } from "../../components/episodes";
 import { TabTitle } from "../../components/tab-title";
 import { MoreLikeThis } from "../../components/more-like-this";
 import { PlayButton } from "../../components/play-button";
-import { Icon } from "../../components/typicon";
+import { SaveButton } from "../../components/save-button";
 import { WatchOrder } from "../../components/watch-order";
 import { AudioChoice } from "../../components/ui";
 
@@ -29,7 +29,7 @@ export function Show({ id, found }: { id: number; found?: Media }) {
   const [failed, setFailed] = useState(false);
   const [missing, setMissing] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const { library, ready, toggleWatchLater } = useLibrary();
+  const { ready } = useLibrary();
   useRoom(media?.coverImage.color);
 
   const load = useCallback(() => {
@@ -72,7 +72,6 @@ export function Show({ id, found }: { id: number; found?: Media }) {
   }
 
   const title = titleOf(media.title);
-  const saved = library.watchLater.includes(id);
   const synopsis = synopsisOf(media);
   const season = media.season && media.seasonYear ? `${media.season[0]}${media.season.slice(1).toLowerCase()} ${media.seasonYear}` : "";
   const facts = [
@@ -104,10 +103,7 @@ export function Show({ id, found }: { id: number; found?: Media }) {
 
           <div className="actions actions-stacked mt-8 flex flex-wrap items-center gap-3 max-sm:mt-6">
             <PlayButton media={media} />
-            <button onClick={() => toggleWatchLater(infoOf(media))} aria-pressed={saved} className="btn btn-line">
-              <Icon name={saved ? "tick" : "plus"} className="-ml-1 h-6 w-6" />
-              {saved ? "In my list" : "Add to my list"}
-            </button>
+            <SaveButton media={media} />
             <AudioChoice />
           </div>
 

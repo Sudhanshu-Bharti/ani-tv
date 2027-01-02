@@ -3,7 +3,7 @@
 import { ViewTransition, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import type { Media } from "../lib/types";
 import { coverOf, scoreOf, smaller, titleOf } from "../lib/media";
-import { STEP, offset, pose, spineTitle, stand } from "../lib/shelf";
+import { STEP, land, offset, pose, spineTitle, stand } from "../lib/shelf";
 import { useLibrary } from "../lib/use-library";
 
 const COPIES = 2; // so the loop's seam stays off screen
@@ -12,8 +12,8 @@ const SHOWN = 18; // tapes either side drawn before scripts are here, enough for
 /** A looping shelf of tapes. `at` counts tapes turned and may run past either end. */
 export function Shelf({ shows, at, onTurn, onOpen }: { shows: Media[]; at: number; onTurn: (at: number) => void; onOpen: () => void }) {
   const stage = useRef<HTMLDivElement>(null);
-  const engine = useRef({ now: shows[0].id > 0 ? at : at - 5, speed: 0, target: at, frame: 0, before: 0, hover: -1, lift: [] as number[], tiltX: 0, tiltY: 0, mouseX: 0, mouseY: 0, dragging: false });
-  const drag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
+  const engine = useRef({ now: shows[0].id > 0 ? at : at - 5, speed: 0, target: at, frame: 0, before: 0, hover: -1, lift: [] as number[], worn: [] as Record<string, string>[], tiltX: 0, tiltY: 0, mouseX: 0, mouseY: 0, dragging: false });
+  const drag = useRef<{ x: number; from: number; moved: boolean; lastX: number; time: number; speed: number } | null>(null);
   const count = shows.length * COPIES;
   const blank = shows[0].id <= 0;
   const { ready } = useLibrary(); // false only in the page the server sent
@@ -26,7 +26,7 @@ export function Shelf({ shows, at, onTurn, onOpen }: { shows: Media[]; at: numbe
     if (e.frame) return;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     e.before = performance.now();
-    let reach = 0;
+    let left = 0, right = 0; // the screen's edges, in tape heights from the open tape
     const step = (time: number) => {
       const el = stage.current;
       if (!el) return;
@@ -34,7 +34,12 @@ export function Shelf({ shows, at, onTurn, onOpen }: { shows: Media[]; at: numbe
       e.before = time;
       const ease = (k: number) => (calm ? 1 : 1 - Math.exp(-k * dt));
       const tapes = el.children as HTMLCollectionOf<HTMLElement>;
-      reach ||= innerWidth / el.offsetHeight + 0.5; // once a run: measuring each frame makes the browser lay the page out again
+      if (!right) {
+        // once a run: measuring each frame makes the browser lay the page out again
+        const H = el.offsetHeight, centre = el.getBoundingClientRect().left;
+        left = -centre / H - 0.5;
+        right = (innerWidth - centre) / H + 0.5;
+      }
       // A critically damped spring: starts gently, never overshoots.
       const pull = e.dragging ? 30 : 7.5, gap = e.now - e.target, decay = Math.exp(-pull * dt);
       const kick = (e.speed + pull * gap) * dt;
@@ -53,9 +58,12 @@ export function Shelf({ shows, at, onTurn, onOpen }: { shows: Media[]; at: numbe
         e.lift[i] = (e.lift[i] ?? 0) + (lift - (e.lift[i] ?? 0)) * ease(12);
         moving ||= Math.abs(lift - e.lift[i]) > 0.005;
         const style = tapes[i].style;
-        style.visibility = Math.abs(x) > reach ? "hidden" : "visible";
-        if (Math.abs(x) > reach) continue;
-        for (const [name, value] of Object.entries(stand(r, e.lift[i], e.tiltX, e.tiltY))) style.setProperty(name, value);
+        const seen = x > left && x < right;
+        style.display = seen ? "block" : "none"; // gone, not just unseen: a new colour restyles whatever is there
+        if (!seen) continue;
+        const wear = stand(r, e.lift[i], e.tiltX, e.tiltY), worn = e.worn[i] ?? {};
+        for (const name in wear) if (wear[name] !== worn[name]) style.setProperty(name, wear[name]); // setting a shade restyles the whole tape
+        e.worn[i] = wear;
       }
       e.frame = moving ? requestAnimationFrame(step) : 0;
     };
@@ -129,12 +137,17 @@ export function Shelf({ shows, at, onTurn, onOpen }: { shows: Media[]; at: numbe
 
   const onDown = (ev: PointerEvent<HTMLDivElement>) => {
     if (ev.button !== 0) return;
-    drag.current = { x: ev.clientX, from: engine.current.target, moved: false };
+    drag.current = { x: ev.clientX, from: engine.current.target, moved: false, lastX: ev.clientX, time: ev.timeStamp, speed: 0 };
   };
   const onMove = (ev: PointerEvent<HTMLDivElement>) => {
     const e = engine.current, d = drag.current, H = stage.current!.offsetHeight;
     if (d) {
-      const dx = ev.clientX - d.x;
+      const dx = ev.clientX - d.x, ms = ev.timeStamp - d.time;
+      if (ms > 0) {
+        d.speed = 0.3 * d.speed + (0.7 * (d.lastX - ev.clientX)) / ms / (STEP * H);
+        d.lastX = ev.clientX;
+        d.time = ev.timeStamp;
+      }
       if (!d.moved && Math.abs(dx) > 6) {
         d.moved = e.dragging = true;
         ev.currentTarget.setPointerCapture(ev.pointerId);
@@ -155,7 +168,7 @@ export function Shelf({ shows, at, onTurn, onOpen }: { shows: Media[]; at: numbe
     if (!d) return;
     e.dragging = false;
     if (d.moved) {
-      e.target = Math.round(e.target);
+      e.target = land(e.target, d.from, ev.timeStamp - d.time < 60 ? d.speed : 0);
       if (ev.type === "pointerup") onTurn(e.target);
       return wake();
     }
@@ -199,7 +212,7 @@ function Tape({ media, index, away, near, start, blank }: { media: Media; index:
 
   return (
     // Off a phone's screen until the engine says otherwise: each one drawn there slows the first picture.
-    <div className={`tape ${blank ? "blank" : ""} tone-${index % 3} ${Math.abs(start) > 4 ? "max-sm:invisible" : ""} ${start === 0 ? "first" : ""}`} data-tape={index} style={{ "--tape": media.coverImage.color || "#c9b79a", ...(Math.abs(start) > SHOWN ? { visibility: "hidden" } : stand(start)) } as CSSProperties}>
+    <div className={`tape ${blank ? "blank" : ""} tone-${index % 3} ${Math.abs(start) > 4 ? "max-sm:hidden" : ""} ${start === 0 ? "first" : ""}`} data-tape={index} style={{ "--tape": media.coverImage.color || "#c9b79a", ...(Math.abs(start) > SHOWN ? { display: "none" } : stand(start)) } as CSSProperties}>
       <div className="face side" />
       <div className="face spine">
         {small && asked.current.small === cover ? <img src={small} alt="" draggable={false} className="aspect-[1/1.15] w-full object-cover" /> : <span className="aspect-[1/1.15] w-full" />}

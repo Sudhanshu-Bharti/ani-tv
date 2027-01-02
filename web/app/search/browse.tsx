@@ -47,6 +47,7 @@ export function Browse({ params = new URLSearchParams(), popular }: { params?: U
   const [pages, setPages] = useState(() => loaded(qs, popular));
   const [more, setMore] = useState<"" | "loading" | "failed">("");
   const shown = useRef(qs);
+  const [moved, setMoved] = useState(false); // what is there when the page opens just stands there
   const field = useRef<HTMLInputElement>(null);
   const results = pages && [...new Map(pages.flat().map((m) => [m.id, m])).values()];
 
@@ -59,7 +60,10 @@ export function Browse({ params = new URLSearchParams(), popular }: { params?: U
     let stale = false;
     const timer = setTimeout(() => {
       window.history.replaceState(null, "", qs ? `/search?${qs}` : "/search");
-      if (shown.current !== qs) scrollTo(0, 0); // phones can filter from halfway down
+      if (shown.current !== qs) {
+        scrollTo(0, 0); // phones can filter from halfway down
+        setMoved(true);
+      }
       shown.current = qs;
       setPages(loaded(qs, popular));
       setMore("");
@@ -148,7 +152,7 @@ export function Browse({ params = new URLSearchParams(), popular }: { params?: U
         </div>
       ) : (
         <>
-          <div className="posters">
+          <div key={results ? "shows" : "ghosts"} className={`posters ${moved && results ? "arrive" : ""}`}>
             {results ? results.map((m) => <MediaPoster key={m.id} media={m} />) : <PosterGhosts count={12} />}
             {more === "loading" && <PosterGhosts count={6} />}
           </div>

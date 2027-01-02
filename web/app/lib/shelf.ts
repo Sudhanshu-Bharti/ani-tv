@@ -53,6 +53,13 @@ export function stand(r: number, lift = 0, tiltX = 0, tiltY = 0): Record<string,
   };
 }
 
+/** The tape a drag ends at. Let go mid-swipe (`speed`, in tapes per ms) and the shelf runs on; even a short flick turns one. */
+export function land(now: number, from: number, speed: number) {
+  const run = Math.max(-8, Math.min(8, speed * 180));
+  const to = Math.round(now + run);
+  return to === from && Math.abs(speed) > 0.003 ? from + Math.sign(speed) : to;
+}
+
 /** The name on a spine: the part before the subtitle, unless that says too little. */
 export function spineTitle(title: string): string {
   const short = title.split(/: | - /)[0];

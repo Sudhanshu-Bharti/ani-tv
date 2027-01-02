@@ -19,6 +19,7 @@ let lastTab = "watching"; // coming back from a show finds its tab still open
 
 export default function ListPage() {
   const [tab, setTab] = useState(lastTab);
+  const [moved, setMoved] = useState(false);
   const { library, ready, watching } = useLibrary();
   const adult = useAdult();
   useRoom();
@@ -68,6 +69,7 @@ export default function ListPage() {
       <Tabs.Root value={tab} onValueChange={(t) => {
         scrollTo(0, 0);
         setTab((lastTab = t));
+        setMoved(true);
       }}>
         <Tabs.List aria-label="My list" className="strip mt-10 mb-12 flex flex-wrap gap-1.5 sm:gap-2">
           {tabs.map((t) => (
@@ -78,7 +80,7 @@ export default function ListPage() {
           ))}
         </Tabs.List>
         {ready && tabs.map((t) => (
-          <Tabs.Content key={t.key} value={t.key} className="rounded-[3px]">
+          <Tabs.Content key={t.key} value={t.key} className={`rounded-[3px] ${moved ? "arrive" : ""}`}>
             {t.count ? t.body : (
               <div className="py-6">
                 <p className="max-w-[22ch] text-[clamp(22px,2.6vw,34px)] leading-snug font-bold text-balance">{t.empty}</p>
