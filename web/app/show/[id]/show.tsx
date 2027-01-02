@@ -86,7 +86,7 @@ export function Show({ id, found }: { id: number; found?: Media }) {
   return (
     <>
       <TabTitle name={title} />
-      <div className="wrap grid gap-x-[clamp(32px,6vw,96px)] gap-y-10 pt-8 max-md:gap-y-7 max-md:pt-6 md:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] sideways:pt-4">
+      <div className="wrap grid gap-x-[clamp(32px,6vw,96px)] gap-y-10 pt-8 max-md:gap-y-7 max-md:pt-6 max-sm:pt-2 md:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] sideways:pt-4">
         <div className="group px-3 max-md:w-[clamp(140px,27svh,240px)] md:max-w-[440px]">
           <div className="case md:sticky md:top-8" style={{ "--tape": media.coverImage.color || undefined } as CSSProperties}>
             <div className="case-box -rotate-3">
@@ -101,7 +101,7 @@ export function Show({ id, found }: { id: number; found?: Media }) {
           <h1 className={`break-words ${title.length > 34 ? "text-[clamp(32px,4vw,60px)]" : "text-[clamp(40px,6vw,92px)]"}`}>{title}</h1>
           {names.length > 0 && <p className="mt-4 text-[19px] font-bold">{names.join(" / ")}</p>}
 
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+          <div className="actions actions-stacked mt-8 flex flex-wrap items-center gap-3 max-sm:mt-6">
             <PlayButton media={media} />
             <button onClick={() => toggleWatchLater(infoOf(media))} aria-pressed={saved} className="btn btn-line">
               <Icon name={saved ? "tick" : "plus"} className="-ml-1 h-6 w-6" />
@@ -140,8 +140,8 @@ export function Show({ id, found }: { id: number; found?: Media }) {
         </div>
       </div>
 
-      <section className="wrap mt-24">
-        <h2 className="mb-8">Episodes</h2>
+      <section className="wrap mt-24 max-sm:mt-12">
+        <h2 className="mb-8 max-sm:mb-4">Episodes</h2>
         {/* What's out, and when the next one airs, depend on the visitor's clock. */}
         {ready ? <Episodes key={id} media={media} scraped={scraped} /> : <p className="text-[17px] text-soft">Loading episodes</p>}
       </section>

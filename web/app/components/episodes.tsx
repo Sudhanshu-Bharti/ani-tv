@@ -60,7 +60,7 @@ export function Episodes({ media, scraped, current }: { media: Media; scraped: S
           const body = (
             <>
               <span
-                className={`relative grid aspect-video place-items-center max-[479px]:w-36 max-[479px]:shrink-0 overflow-hidden rounded-[3px] outline-3 outline-offset-4 ${locked && !upNext ? "border-2 border-dashed border-line" : "bg-wash"} ${
+                className={`relative grid aspect-video place-items-center max-[479px]:w-28 max-[479px]:shrink-0 overflow-hidden rounded-[3px] outline-3 outline-offset-4 ${locked && !upNext ? "border-2 border-dashed border-line" : "bg-wash"} ${
                   n === active ? "outline-ink" : "outline-transparent group-hover:outline-line"
                 }`}
               >
@@ -78,7 +78,7 @@ export function Episodes({ media, scraped, current }: { media: Media; scraped: S
                 {done > 0 && !watched && <Meter value={done} className="absolute inset-x-3 bottom-3" />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="flex gap-2.5 text-[17px] leading-snug min-[480px]:mt-4">
+                <span className="flex gap-2.5 text-[17px] leading-snug max-[479px]:text-[16px] min-[480px]:mt-4">
                   <span className="font-title tabular-nums">{n}</span>
                   <span className="line-clamp-2 min-w-0 font-bold">{title || `Episode ${n}`}</span>
                 </span>
@@ -95,9 +95,9 @@ export function Episodes({ media, scraped, current }: { media: Media; scraped: S
           return (
             <li key={n} className="relative">
               {locked ? (
-                <div className="max-[479px]:flex max-[479px]:gap-4">{body}</div>
+                <div className="max-[479px]:flex max-[479px]:gap-3.5">{body}</div>
               ) : (
-                <Link href={`/watch/${media.id}/${n}`} aria-current={n === current ? "page" : undefined} className="group block max-[479px]:flex max-[479px]:gap-4 max-[479px]:pr-12">
+                <Link href={`/watch/${media.id}/${n}`} aria-current={n === current ? "page" : undefined} className="group block max-[479px]:flex max-[479px]:gap-3.5 max-[479px]:pr-12">
                   {body}
                 </Link>
               )}
@@ -110,7 +110,7 @@ export function Episodes({ media, scraped, current }: { media: Media; scraped: S
                   aria-pressed={!!watched}
                   aria-label={`Episode ${n} watched`}
                   title={watched ? "Mark as not watched" : "Mark as watched"}
-                  className={`absolute grid h-11 w-11 place-items-center rounded-md max-[479px]:top-[18px] max-[479px]:right-0 min-[480px]:top-2 min-[480px]:right-2 ${
+                  className={`absolute grid h-11 w-11 place-items-center rounded-md max-[479px]:top-[9px] max-[479px]:right-0 min-[480px]:top-2 min-[480px]:right-2 ${
                     watched ? "bg-ink text-room" : "bg-room text-ink max-[479px]:shadow-[inset_0_0_0_2px_var(--line)]"
                   }`}
                 >

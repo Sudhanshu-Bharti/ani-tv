@@ -54,26 +54,27 @@ export function Home({ season, found }: { season: Season; found: { trending: Med
       <title>ani-tv | Watch anime in your browser</title>
       <Trending shows={trending} failed={failed && !trending.length} onRetry={load} />
 
-      <NewEpisodes className="wrap mt-20" />
+      <NewEpisodes className="wrap mt-20 max-sm:mt-12" />
 
       {watching.length > 0 && (
-        <section className="wrap mt-24">
-          <h2 className="mb-8">No need to rewind</h2>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <section className="wrap mt-24 max-sm:mt-12">
+          <h2 className="mb-8 max-sm:mb-4">No need to rewind</h2>
+          <div className="rail rail-wide grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {watching.slice(0, 6).map((show) => <Cassette key={show.id} show={show} library={library} />)}
           </div>
         </section>
       )}
 
       {popular.length > 0 && (
-        <section className="wrap mt-24">
-          <div className="mb-8 flex flex-wrap items-baseline justify-between gap-x-8 gap-y-3">
+        <section className="wrap mt-24 max-sm:mt-12">
+          <div className="mb-8 max-sm:mb-4 flex flex-wrap items-baseline justify-between gap-x-8 gap-y-3">
             <h2>Big in {season.label.toLowerCase()}</h2>
             <Link href={`/search?season=${season.season}&year=${season.year}`} className="more">
-              The whole season
+              <span className="max-sm:hidden">The whole season</span>
+              <span className="sm:hidden">See all</span>
             </Link>
           </div>
-          <div className="posters">
+          <div className="posters rail">
             {popular.slice(0, 12).map((m) => <MediaPoster key={m.id} media={m} onShelf={!trending.length || trending.some((t) => t.id === m.id)} />)}
           </div>
         </section>
@@ -81,7 +82,7 @@ export function Home({ season, found }: { season: Season; found: { trending: Med
 
       <Genres isShown={(id) => !trending.length || !popular.length || [...trending, ...popular.slice(0, 12)].some((m) => m.id === id)} />
 
-      <section className="wrap mt-24">
+      <section className="wrap mt-24 max-sm:mt-12">
         <h2>Watch anime in your browser</h2>
         <p className="mt-5 max-w-[60ch] text-[18px] leading-relaxed">
           ani-tv plays anime subbed or dubbed, with no account and no ads. It remembers the episode you stopped at, and keeps your list on this device or in step with AniList.
@@ -149,11 +150,11 @@ function Trending({ shows, failed, onRetry }: { shows: Media[]; failed: boolean;
             </div>
             <div className="grid gap-5 lg:pt-2">
               <p className="line-clamp-3 max-w-[60ch] text-[17px] leading-relaxed short:hidden">{synopsisOf(show)}</p>
-              <div className="flex flex-wrap gap-3">
+              <div className="actions flex flex-wrap gap-3">
                 <PlayButton media={show} />
-                <button onClick={() => toggleWatchLater(infoOf(show))} aria-pressed={saved} className="btn btn-line">
-                  <Icon name={saved ? "tick" : "plus"} className="-ml-1 h-6 w-6" />
-                  {saved ? "In my list" : "Add to my list"}
+                <button onClick={() => toggleWatchLater(infoOf(show))} aria-pressed={saved} className="btn btn-line max-sm:w-[60px] max-sm:!flex-none max-sm:px-0">
+                  <Icon name={saved ? "tick" : "plus"} className="h-6 w-6 sm:-ml-1" />
+                  <span className="max-sm:sr-only">{saved ? "In my list" : "Add to my list"}</span>
                 </button>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">

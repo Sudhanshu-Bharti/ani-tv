@@ -11,7 +11,7 @@ export function HanimePoster({ item, progress }: { item: HanimeItem; progress?: 
           {!!progress && <Meter value={progress} className="absolute inset-x-2.5 bottom-2.5" />}
         </span>
       </span>
-      <h3 className="mt-4 line-clamp-2 text-[17px] leading-snug font-bold group-hover:underline group-hover:decoration-2 group-hover:underline-offset-4">
+      <h3 className="mt-4 line-clamp-2 text-[17px] max-sm:mt-2.5 max-sm:text-[14px] leading-snug font-bold group-hover:underline group-hover:decoration-2 group-hover:underline-offset-4">
         {item.name}
       </h3>
     </Link>

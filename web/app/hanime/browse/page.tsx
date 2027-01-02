@@ -49,9 +49,10 @@ function Browse() {
   }, [query]);
 
   return (
-    <div className="wrap pt-6">
+    <div className="wrap pt-6 max-sm:pt-0">
       <h1 className="sr-only">Browse hanime</h1>
-      <label className="block border-b-4 border-ink focus-within:border-b-8">
+      <div className="finder">
+      <label className="block border-b-4 border-ink sm:focus-within:border-b-8">
         <span className="sr-only">Search by title</span>
         <input
           ref={field}
@@ -60,11 +61,12 @@ function Browse() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search"
-          className="h-[1.5em] w-full bg-transparent font-title text-[clamp(32px,7vw,100px)] tracking-[-0.04em] placeholder:text-ink placeholder:opacity-45 focus-visible:outline-none"
+          className="h-[1.5em] w-full bg-transparent font-title text-[28px] sm:text-[clamp(32px,7vw,100px)] tracking-[-0.04em] placeholder:text-ink placeholder:opacity-45 focus-visible:outline-none"
         />
       </label>
+      </div>
 
-      <div className="mt-16 mb-8">
+      <div className="mt-16 mb-8 max-sm:mt-5 max-sm:mb-4">
         <h2>{query.trim() ? `Results for "${query.trim()}"` : "All"}</h2>
       </div>
 

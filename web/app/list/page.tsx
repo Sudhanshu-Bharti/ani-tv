@@ -11,6 +11,7 @@ import { TabTitle } from "../components/tab-title";
 import { Cassette } from "../components/cassette";
 import { Poster } from "../components/poster";
 import { AniListLink } from "../components/anilist";
+import { Install } from "../components/install";
 import { NewEpisodes } from "../components/new-episodes";
 
 let lastTab = "watching"; // coming back from a show finds its tab still open
@@ -58,13 +59,16 @@ export default function ListPage() {
   ];
 
   return (
-    <div className="wrap pt-6">
+    <div className="wrap flex flex-col pt-6 max-sm:pt-0">
       <TabTitle name="My list" />
-      <h1 className="text-[clamp(48px,9vw,132px)]">My list</h1>
-      <div className="mt-6">{ready && <AniListLink />}</div>
-      <NewEpisodes className="mt-12" />
-      <Tabs.Root value={tab} onValueChange={(t) => setTab((lastTab = t))}>
-        <Tabs.List aria-label="My list" className="mt-10 mb-12 flex flex-wrap gap-1.5 sm:gap-2">
+      <h1 className="max-sm:sr-only text-[clamp(48px,9vw,132px)]">My list</h1>
+      <div className="mt-6 max-sm:order-1 max-sm:mt-12">{ready && <AniListLink />}</div>
+      <NewEpisodes className="mt-12 max-sm:mt-3" />
+      <Tabs.Root value={tab} onValueChange={(t) => {
+        scrollTo(0, 0);
+        setTab((lastTab = t));
+      }}>
+        <Tabs.List aria-label="My list" className="strip mt-10 mb-12 flex flex-wrap gap-1.5 sm:gap-2">
           {tabs.map((t) => (
             <Tabs.Trigger key={t.key} value={t.key} className="tag gap-2 max-sm:px-2.5">
               {t.label}
@@ -83,8 +87,9 @@ export default function ListPage() {
           </Tabs.Content>
         ))}
       </Tabs.Root>
+      <Install className="order-1 mt-12" />
       {adult && (
-        <button onClick={() => setAdult(adult === "hidden" ? "ask" : "hidden")} aria-pressed={adult !== "hidden"} className="tag mt-20 gap-2.5">
+        <button onClick={() => setAdult(adult === "hidden" ? "ask" : "hidden")} aria-pressed={adult !== "hidden"} className="tag order-1 mt-20 gap-2.5 self-start max-sm:mt-10">
           18+ section <span className="font-medium">{adult === "hidden" ? "hidden" : "shown"}</span>
         </button>
       )}
