@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useState } from "react";
 import { visit } from "../lib/trail";
+import { arrive } from "./slide";
 
 const BAR = 52;
 const scrolls = new Map<string, number>(); // where each page was left, for going back to its tab
@@ -24,6 +25,7 @@ export function useAppBar(path: string) {
     visit(path);
     if (returning === path) scrollTo(0, (isPhone() && scrolls.get(path)) || 0);
     returning = "";
+    arrive();
     const look = () => {
       scrolls.set(path, scrollY);
       const heading = isPhone() && document.querySelector("main h1");

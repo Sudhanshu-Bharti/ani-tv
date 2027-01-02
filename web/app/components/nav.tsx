@@ -5,10 +5,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAdult } from "../lib/adult";
 import { lightsOn } from "../lib/lights";
-import { parentOf, stepsBack } from "../lib/trail";
+import { leave, parentOf, stepsBack } from "../lib/trail";
 import { useNewEpisodes } from "../lib/use-new";
 import { returnTo, toTop, useAppBar, useStatusBar } from "./app-bar";
 import "./install";
+import { slideBack } from "./slide";
 import { Icon } from "./typicon";
 import { DimpleSwitch } from "./opensourceui/dimple-switch";
 
@@ -52,8 +53,9 @@ export function Nav() {
 
   const goBack = () => {
     const steps = stepsBack();
-    if (steps) history.go(-steps);
-    else router.push(parentOf(path));
+    if (steps) return slideBack(steps);
+    leave();
+    router.push(parentOf(path));
   };
   const openTab = (e: MouseEvent, href: string) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey) return;

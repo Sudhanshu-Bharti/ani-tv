@@ -319,7 +319,10 @@
 @keyframes opening { to { opacity: 0.45; } }
 @keyframes blink { 60% { opacity: 1; } to { opacity: 0; } }
 @keyframes sheet { from { transform: translateY(100%); } }
-@keyframes arrive { from { opacity: 0; transform: translateY(28px); } }
+@keyframes slide-on { from { transform: translateX(100%); } }
+@keyframes slide-off { to { transform: translateX(100%); } }
+@keyframes give-way { to { transform: translateX(-28%); filter: brightness(0.75); } }
+@keyframes return { from { transform: translateX(-28%); filter: brightness(0.75); } }
 @keyframes rise { from { transform: translateY(105%); } }
 @keyframes reel { to { transform: rotate(-360deg); } }
 @keyframes hiss {
@@ -334,7 +337,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root, .case-box, .btn { transition: none; }
-  .rise, .snow, .cassette:hover .hub, .picks, [data-cinema] main { animation: none !important; }
+  .rise, .snow, .cassette:hover .hub, .picks { animation: none !important; }
   .group:is(:hover, :focus-visible) .case-box { transform: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
@@ -368,7 +371,13 @@
   }
   body > * > .picks [role="option"] { height: 50px; font-size: 17px; }
 
-  [data-cinema] main { animation: arrive 0.3s var(--ease-out); }
+  /* Into a show or the player the new screen slides over the old one, and back off it on the way out (slide.tsx) */
+  .page { view-transition-name: none !important; } /* the screen moves as one, bar and colour too */
+  :root[data-way]::view-transition-group(.tape-out) { animation-duration: 0.45s; }
+  :root[data-way]::view-transition-old(root), :root[data-way]::view-transition-new(root) { mix-blend-mode: normal; animation: give-way 0.45s cubic-bezier(0.3, 0.7, 0, 1) both; }
+  :root[data-way="deeper"]::view-transition-new(root) { animation-name: slide-on; }
+  :root[data-way="back"]::view-transition-new(root) { animation-name: return; }
+  :root[data-way="back"]::view-transition-old(root) { z-index: 1; animation-name: slide-off; }
 }
 
 /* On the home screen there is no address bar, so nothing should act like a page's text and links */
