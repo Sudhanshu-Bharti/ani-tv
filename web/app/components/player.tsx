@@ -23,6 +23,7 @@ import {
   MediaVolumeRange,
 } from "media-chrome/react";
 import { isLast, skipAt, type Skip } from "../lib/skips";
+import { tapAfter, type Tap } from "../lib/taps";
 import { AudioChoice, Picker } from "./ui";
 
 interface PlayerProps {
@@ -76,7 +77,9 @@ export function Player({ src, subtitles, dub, quality, qualities = [], onQuality
   const router = useRouter();
   const [controller, setController] = useState<ComponentRef<typeof MediaController> | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const waking = useRef(false);
+  const spent = useRef(false); // this tap has done its job, so it must not press anything too
+  const lastTap = useRef<Tap | null>(null);
+  const [hop, setHop] = useState<Tap | null>(null);
   const [full, setFull] = useState(false);
   // The stream that ran out, not a yes or no: a new episode has a new stream, so its countdown can't carry over.
   const [ended, setEnded] = useState<string>();
@@ -182,19 +185,49 @@ export function Player({ src, subtitles, dub, quality, qualities = [], onQuality
     };
   }, [controller]);
 
+  useEffect(() => {
+    // Turning the phone asks for the video, however far down the episodes you were. Same test as `sideways` in globals.css.
+    const sideways = matchMedia("(orientation: landscape) and (height < 500px) and (pointer: coarse)");
+    const handleTurn = () => {
+      if (sideways.matches && !document.fullscreenElement) scrollTo(0, 0);
+    };
+    sideways.addEventListener("change", handleTurn);
+    return () => sideways.removeEventListener("change", handleTurn);
+  }, []);
+
   return (
     <MediaController
       ref={setController}
       hotkeys="noarrowup noarrowdown"
       autohide="3"
+      {...{ autohideovercontrols: "" }} // or a mouse left on a button, or a finger that scrolls off one, keeps them up for good
       tabIndex={-1}
       className="player"
-      // The tap that brings hidden controls back would otherwise go on to press the one under the finger.
       onPointerDownCapture={(e) => {
-        const inList = (e.target as Element).closest("[role=listbox], .player-hop"); // these stay up when the controls go
-        waking.current = e.pointerType === "touch" && !inList && e.currentTarget.matches("[userinactive]:not([mediapaused])");
+        spent.current = false;
+        const target = e.target as Element;
+        // Lists, panels and the skip button stay up when the controls go, and the time line is for dragging.
+        if (e.pointerType !== "touch" || !e.isPrimary || target.closest("[role=listbox], .player-hop, .player-panel, media-time-range")) {
+          lastTap.current = null;
+          return;
+        }
+        // The tap that brings hidden controls back would otherwise go on to press the one under the finger.
+        const waking = e.currentTarget.matches("[userinactive]:not([mediapaused])");
+        const box = e.currentTarget.getBoundingClientRect();
+        const tap = tapAfter(lastTap.current, e.timeStamp, (e.clientX - box.left) / box.width);
+        const onPicture = waking || target === e.currentTarget || target === videoRef.current;
+        lastTap.current = onPicture || tap.seconds ? tap : null;
+        spent.current = waking || tap.seconds > 0;
       }}
-      onTouchEnd={(e) => waking.current && e.preventDefault()}
+      onPointerUpCapture={(e) => {
+        const tap = lastTap.current;
+        const video = videoRef.current;
+        if (e.pointerType !== "touch" || !tap?.seconds || !video?.duration) return;
+        e.stopPropagation(); // the controls stay as the first tap left them
+        video.currentTime += tap.side * 10;
+        setHop(tap);
+      }}
+      onTouchEnd={(e) => spent.current && e.preventDefault()}
     >
       <video
         ref={videoRef}
@@ -211,11 +244,10 @@ export function Player({ src, subtitles, dub, quality, qualities = [], onQuality
       >
         {src && subtitles && <track key={subtitles} kind="subtitles" src={subtitles} srcLang="en" label="English" default={!dub} />}
       </video>
-      {children && (
-        <div slot="top-chrome" {...{ noautohide: "" }} className="absolute inset-0">
-          {children}
-        </div>
-      )}
+      {/* Once there is a picture this is empty, and left in place it would take every click and tap meant for the video */}
+      <div slot="top-chrome" {...{ noautohide: "" }} className="absolute inset-0 empty:hidden">
+        {children}
+      </div>
 
       {over && next && (
         <div slot="top-chrome" className="absolute inset-0">
@@ -237,6 +269,12 @@ export function Player({ src, subtitles, dub, quality, qualities = [], onQuality
         >
           {toNext ? "Next episode" : SKIP[skip.kind]}
         </button>
+      )}
+
+      {hop && (
+        <p key={hop.time} slot="top-chrome" {...{ noautohide: "" }} role="status" className={`player-seek ${hop.side < 0 ? "left-0" : "right-0"}`} onAnimationEnd={() => setHop(null)}>
+          {hop.side < 0 ? "−" : "+"}{hop.seconds}s
+        </p>
       )}
 
       <div slot="top-chrome" className="player-top">

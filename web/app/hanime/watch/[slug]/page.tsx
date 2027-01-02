@@ -69,7 +69,7 @@ export default function HanimeWatch() {
     <>
       <TabTitle name={title || undefined} />
       <div className="screen sm:px-6 sideways:px-0">
-        <div className="relative isolate aspect-video overflow-hidden bg-black text-[#f4efe8] sm:rounded-md">
+        <div className="relative isolate aspect-video overflow-hidden bg-black text-[#f4efe8] sm:rounded-md sideways:aspect-auto sideways:h-svh sideways:rounded-none">
           <Player
             src={src || undefined}
             startAt={unfinished(saved) ? Math.max(0, saved.position - 5) : 0}
