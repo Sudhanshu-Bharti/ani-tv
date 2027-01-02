@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Tabs } from "radix-ui";
-import { coverOf, getJSON, peek, titleOf } from "../lib/media";
+import { coverOf, getJSON, peek, smaller, titleOf } from "../lib/media";
 import { weekOf, type Scheduled, type Slot } from "../lib/schedule";
 import { useLibrary } from "../lib/use-library";
 import { useRoom } from "../lib/use-room";
@@ -87,7 +87,7 @@ function Row({ slot, mine }: { slot: Slot; mine: boolean }) {
   return (
     <li className="border-t-2 border-line">
       <ShowLink id={media.id} className="flex h-full items-center gap-4 py-4 hover:bg-wash">
-        <img src={coverOf(media)} alt="" loading="lazy" className="h-[98px] w-[70px] shrink-0 rounded-[3px] bg-wash object-cover" />
+        <img src={smaller(coverOf(media), "medium")} alt="" loading="lazy" className="h-[98px] w-[70px] shrink-0 rounded-[3px] bg-wash object-cover" />
         <span className="min-w-0">
           <time dateTime={at.toISOString()} className="block text-[16px] font-bold tabular-nums">
             {at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}

@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { ReachLink } from "./reach-link";
 import { Icon } from "./typicon";
 import type { Library, LibraryShow } from "../lib/types";
+import { smaller } from "../lib/media";
 import { nextEpisode, resumeFraction, useLibrary } from "../lib/use-library";
 
 /** A tape left in the machine: its reels show how far through the episode you got. */
@@ -13,9 +14,9 @@ export function Cassette({ show, library }: { show: LibraryShow; library: Librar
   const left = done ? Math.max(1, Math.round((show.resumeDur - show.resumeAt) / 60)) : 0;
   return (
     <div className="relative">
-      <Link href={`/watch/${show.id}/${ep}`} className="cassette" style={{ "--tape": show.color || "var(--show)" } as React.CSSProperties}>
+      <ReachLink href={`/watch/${show.id}/${ep}`} className="cassette" style={{ "--tape": show.color || "var(--show)" } as React.CSSProperties}>
         <span className="flex gap-3 rounded-md bg-[#fffdf7] p-3 text-[#1a1410]">
-          {show.cover && <img src={show.cover} alt="" loading="lazy" className="h-20 w-14 shrink-0 rounded-[2px] object-cover" />}
+          {show.cover && <img src={smaller(show.cover, "medium")} alt="" loading="lazy" className="h-20 w-14 shrink-0 rounded-[2px] object-cover" />}
           <span className="flex min-w-0 flex-1 flex-col justify-between">
             <span className="line-clamp-2 pr-9 font-title text-[18px] leading-tight">{show.title}</span>
             <span className="border-t-2 border-[#1a1410]/25 pt-1.5 text-[15px] font-bold">
@@ -30,7 +31,7 @@ export function Cassette({ show, library }: { show: LibraryShow; library: Librar
           <circle cx="18" cy="46" r="6" fill="#0c0a0d" stroke="#fff" strokeOpacity="0.2" />
           <circle cx="282" cy="46" r="6" fill="#0c0a0d" stroke="#fff" strokeOpacity="0.2" />
         </svg>
-      </Link>
+      </ReachLink>
       <button
         onClick={() => stopWatching(show.id)}
         aria-label={`Remove ${show.title} from Continue watching`}

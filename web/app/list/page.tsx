@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Tabs } from "radix-ui";
 import type { LibraryShow } from "../lib/types";
 import { setAdult, useAdult } from "../lib/adult";
+import { smaller } from "../lib/media";
 import { useLibrary } from "../lib/use-library";
 import { useRoom } from "../lib/use-room";
 import { TabTitle } from "../components/tab-title";
@@ -39,7 +40,7 @@ export default function ListPage() {
             <li key={`${h.at}-${i}`}>
               <Link href={`/watch/${h.showId}/${h.ep}`} className="flex items-center gap-4 py-3 hover:bg-wash">
                 {library.shows[h.showId]?.cover ? (
-                  <img src={library.shows[h.showId].cover} alt="" loading="lazy" className="h-16 w-[46px] shrink-0 rounded-[2px] object-cover" />
+                  <img src={smaller(library.shows[h.showId].cover, "medium")} alt="" loading="lazy" className="h-16 w-[46px] shrink-0 rounded-[2px] object-cover" />
                 ) : (
                   <span className="h-16 w-[46px] shrink-0 rounded-[2px] bg-wash" />
                 )}

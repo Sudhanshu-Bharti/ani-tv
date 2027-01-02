@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { STEP, halfWidth, offset, pose, spineTitle } from "./shelf.ts";
+import { STEP, halfWidth, offset, pose, spineTitle, stand } from "./shelf.ts";
 
 assert.equal(offset(1, 0, 40), 1);
 assert.equal(offset(39, 0, 40), -1);
@@ -19,3 +19,7 @@ assert.ok(Math.abs(pose(3).x - pose(2).x - STEP) < 1e-9);
 
 assert.equal(spineTitle("Frieren: Beyond Journey’s End"), "Frieren");
 assert.equal(spineTitle("86: Eighty-Six"), "86: Eighty-Six");
+
+assert.match(stand(0).transform, /^translate3d\(calc\(var\(--H\) \* -?0\.0000\).*rotateY\(-90\.000deg\)$/, "the open tape faces you");
+assert.match(stand(4).transform, /rotateY\(-?0\.000deg\)$/);
+assert.equal(stand(4)["--spine-shade"], "0.000");

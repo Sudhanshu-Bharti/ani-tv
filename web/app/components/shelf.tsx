@@ -1,11 +1,12 @@
 "use client";
 
-import { ViewTransition, useCallback, useEffect, useRef, type CSSProperties, type PointerEvent } from "react";
+import { ViewTransition, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import type { Media } from "../lib/types";
-import { coverOf, scoreOf, titleOf } from "../lib/media";
-import { STEP, offset, pose, spineTitle } from "../lib/shelf";
+import { coverOf, scoreOf, smaller, titleOf } from "../lib/media";
+import { STEP, offset, pose, spineTitle, stand } from "../lib/shelf";
 
 const COPIES = 2; // so the loop's seam stays off screen
+const SHOWN = 18; // tapes either side drawn before scripts are here, enough for a wide screen
 
 /** A looping shelf of tapes. `at` counts tapes turned and may run past either end. */
 export function Shelf({ shows, at, onTurn, onOpen }: { shows: Media[]; at: number; onTurn: (at: number) => void; onOpen: () => void }) {
@@ -14,21 +15,24 @@ export function Shelf({ shows, at, onTurn, onOpen }: { shows: Media[]; at: numbe
   const drag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
   const count = shows.length * COPIES;
   const blank = shows[0].id <= 0;
+  const [start] = useState(at); // where the page is drawn with the tapes; from there on the engine moves them
+  // How many tapes either side have their covers. Few until scripts are here, so the open one comes first.
+  const [near, setNear] = useState(3);
 
   const wake = useCallback(() => {
     const e = engine.current;
     if (e.frame) return;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     e.before = performance.now();
+    let reach = 0;
     const step = (time: number) => {
       const el = stage.current;
       if (!el) return;
       const dt = Math.min((time - e.before) / 1000, 0.05);
       e.before = time;
       const ease = (k: number) => (calm ? 1 : 1 - Math.exp(-k * dt));
-      const H = el.offsetHeight;
       const tapes = el.children as HTMLCollectionOf<HTMLElement>;
-      const reach = innerWidth / H + 0.5;
+      reach ||= innerWidth / el.offsetHeight + 0.5; // once a run: measuring each frame makes the browser lay the page out again
       // A critically damped spring: starts gently, never overshoots.
       const pull = e.dragging ? 30 : 7.5, gap = e.now - e.target, decay = Math.exp(-pull * dt);
       const kick = (e.speed + pull * gap) * dt;
@@ -48,11 +52,8 @@ export function Shelf({ shows, at, onTurn, onOpen }: { shows: Media[]; at: numbe
         moving ||= Math.abs(lift - e.lift[i]) > 0.005;
         const style = tapes[i].style;
         style.visibility = Math.abs(x) > reach ? "hidden" : "visible";
-        style.transform =
-          `translate3d(${x * H}px, ${-(open * 0.03 + e.lift[i] * 0.05) * H}px, ${open * 0.2 * H}px) ` +
-          `rotateZ(${-4 * open}deg) rotateX(${e.tiltX * open}deg) rotateY(${(-90 + e.tiltY) * open}deg)`;
-        style.setProperty("--spine-shade", `${open * 0.55}`);
-        style.setProperty("--front-shade", `${(1 - open) * 0.5}`);
+        if (Math.abs(x) > reach) continue;
+        for (const [name, value] of Object.entries(stand(r, e.lift[i], e.tiltX, e.tiltY))) style.setProperty(name, value);
       }
       e.frame = moving ? requestAnimationFrame(step) : 0;
     };
@@ -83,11 +84,21 @@ export function Shelf({ shows, at, onTurn, onOpen }: { shows: Media[]; at: numbe
 
   useEffect(() => {
     const e = engine.current;
-    addEventListener("resize", wake);
-    return () => {
-      removeEventListener("resize", wake);
+    const stop = () => {
       cancelAnimationFrame(e.frame);
       e.frame = 0;
+    };
+    const fill = () => setNear(Math.ceil(innerWidth / stage.current!.offsetHeight / STEP)); // a screen's width either side
+    const onResize = () => {
+      fill();
+      stop();
+      wake();
+    };
+    fill();
+    addEventListener("resize", onResize);
+    return () => {
+      removeEventListener("resize", onResize);
+      stop();
     };
   }, [wake]);
 
@@ -161,15 +172,22 @@ export function Shelf({ shows, at, onTurn, onOpen }: { shows: Media[]; at: numbe
     <div className="shelf" aria-hidden onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={onLeave} onDragStart={(e) => e.preventDefault()}>
       <div className="stage" ref={stage}>
         {Array.from({ length: count }, (_, i) => (
-          <Tape key={i} index={i} media={shows[i % shows.length]} open={offset(i, at, count) === 0} blank={blank} />
+          <Tape key={i} index={i} media={shows[i % shows.length]} away={Math.abs(offset(i, at, count))} near={near} start={offset(i, start, count)} blank={blank} />
         ))}
       </div>
     </div>
   );
 }
 
-function Tape({ media, index, open, blank }: { media: Media; index: number; open: boolean; blank: boolean }) {
+/** `away`: how many tapes from the open one. `start`: the same when the shelf was first drawn, and which side. */
+function Tape({ media, index, away, near, start, blank }: { media: Media; index: number; away: number; near: number; start: number; blank: boolean }) {
   const cover = coverOf(media);
+  const small = cover && smaller(cover, "small");
+  const open = away === 0;
+  // The full cover can only be seen on a tape that is turned, so the ones next in line get theirs too. Once there, they stay.
+  const asked = useRef({ small: "", full: "" });
+  if (away <= near) asked.current.small = cover;
+  if (open || (away === 1 && near > 3)) asked.current.full = cover;
   const name = spineTitle(titleOf(media.title));
   const native = media.title.native && media.title.native.length <= 14 && media.title.native !== name ? media.title.native : "";
   const oneLine = 1 / Math.max(name.length, 1);
@@ -178,10 +196,11 @@ function Tape({ media, index, open, blank }: { media: Media; index: number; open
   const score = scoreOf(media);
 
   return (
-    <div className={`tape ${blank ? "blank" : ""} tone-${index % 3}`} data-tape={index} style={{ "--tape": media.coverImage.color || "#c9b79a", visibility: "hidden" } as CSSProperties}>
+    // Off a phone's screen until the engine says otherwise: each one drawn there slows the first picture.
+    <div className={`tape ${blank ? "blank" : ""} tone-${index % 3} ${Math.abs(start) > 4 ? "max-sm:invisible" : ""}`} data-tape={index} style={{ "--tape": media.coverImage.color || "#c9b79a", ...(Math.abs(start) > SHOWN ? { visibility: "hidden" } : stand(start)) } as CSSProperties}>
       <div className="face side" />
       <div className="face spine">
-        {cover ? <img src={cover} alt="" draggable={false} className="aspect-[1/1.15] w-full object-cover" /> : <span />}
+        {small && asked.current.small === cover ? <img src={small} alt="" draggable={false} className="aspect-[1/1.15] w-full object-cover" /> : <span className="aspect-[1/1.15] w-full" />}
         <span className="flex min-h-0 max-w-full items-center gap-[calc(var(--H)*0.012)] overflow-hidden py-[calc(var(--H)*0.025)]">
           <span
             className={`spine-name max-h-full overflow-hidden ${twoLines ? "!whitespace-normal" : ""}`}
@@ -196,8 +215,8 @@ function Tape({ media, index, open, blank }: { media: Media; index: number; open
         </span>}
       </div>
       <Front id={media.id} open={open}>
-        <div className="face front">
-          {cover && <img src={cover} alt="" draggable={false} decoding="sync" className="h-full w-full object-cover" />}
+        <div className="face front" style={small && asked.current.small === cover ? { backgroundImage: `url("${small}")`, backgroundSize: "cover" } : undefined}>
+          {cover && asked.current.full === cover && <img src={cover} alt="" draggable={false} decoding="sync" fetchPriority={open ? "high" : undefined} className="h-full w-full object-cover" />}
           {score && (
             <span className="sticker">
               {score}
