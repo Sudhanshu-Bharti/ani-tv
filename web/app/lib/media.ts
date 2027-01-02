@@ -27,6 +27,19 @@ export const synopsisOf = (m: Media) => {
   return (doc.body.textContent || "").replace(/\(Source:[^)]*\)/i, "").replace(/\s+/g, " ").trim();
 };
 
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", "#039": "'", nbsp: " " };
+
+/** The start of a synopsis as plain text, for link previews. Works on the server, where there is no DOMParser. */
+export const blurb = (html: string | null, most = 200) => {
+  const text = (html || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&([a-z]+|#\d+);/gi, (all, name) => ENTITIES[name.toLowerCase()] ?? all)
+    .replace(/\(Source:[^)]*\)/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.length > most ? `${text.slice(0, most).replace(/\s+\S*$/, "")}…` : text;
+};
+
 export const scoreOf = (m: Media) => (m.averageScore ? (m.averageScore / 10).toFixed(1) : "");
 
 export const episodesOf = (m: Pick<Media, "status" | "episodes" | "nextAiringEpisode">) => {

@@ -5,14 +5,20 @@ import "./globals.css";
 import { Sync } from "./components/anilist";
 import { Nav } from "./components/nav";
 import { lightsOn } from "./lib/lights";
+import { SITE } from "./lib/site";
 
 // preload is off so the Japanese slices ship too; the browser fetches only the ones a title needs
 const dela = Dela_Gothic_One({ weight: "400", preload: false, variable: "--font-dela" });
 const zen = Zen_Kaku_Gothic_New({ weight: ["500", "700"], subsets: ["latin"], variable: "--font-zen" });
 
+const description = "Watch anime in your browser. No account, no ads, no bedtime.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE),
   appleWebApp: { capable: true, title: "ani-tv" },
-  description: "Watch anime in your browser. No account, no ads, no bedtime.",
+  description,
+  openGraph: { siteName: "ani-tv", type: "website", title: "ani-tv", description, images: ["/icon-512.png"] },
+  twitter: { card: "summary" },
 };
 
 // The page reaches the edges of phones with a notch; the gutters and the menu keep clear of it.
