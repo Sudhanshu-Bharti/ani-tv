@@ -21,6 +21,7 @@ var (
 	miruroAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 	httpClient  = &http.Client{Timeout: 10 * time.Second}
 	straggle    = time.Second
+	busyWaits   = []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second}
 )
 
 type Show struct {
@@ -72,6 +73,19 @@ func get(ctx context.Context, u string, hdr map[string]string) (string, error) {
 		}
 	}
 	resp, err := httpClient.Do(req)
+	// Every visitor's requests come from the same few addresses, so a busy moment gets refused, but not for long.
+	for _, wait := range busyWaits {
+		if err != nil || resp.StatusCode != http.StatusTooManyRequests {
+			break
+		}
+		resp.Body.Close()
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(wait):
+		}
+		resp, err = httpClient.Do(req)
+	}
 	if err != nil {
 		return "", err
 	}

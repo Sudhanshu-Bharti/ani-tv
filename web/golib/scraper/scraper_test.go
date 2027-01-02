@@ -335,3 +335,35 @@ func TestResolve_file(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestGet_busy(t *testing.T) {
+	old := busyWaits
+	busyWaits = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { busyWaits = old })
+	asked, refuse := 0, 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if asked++; asked <= refuse {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.Write([]byte("page"))
+	}))
+	defer srv.Close()
+	for _, c := range []struct {
+		refuse, asked int
+		page          string
+	}{{0, 1, "page"}, {2, 3, "page"}, {9, 3, ""}} {
+		asked, refuse = 0, c.refuse
+		page, err := get(context.Background(), srv.URL, nil)
+		if page != c.page || (err == nil) != (c.page != "") || asked != c.asked {
+			t.Errorf("refused %d times: got %q, %v after asking %d times", c.refuse, page, err, asked)
+		}
+	}
+	busyWaits = []time.Duration{time.Hour}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	asked, refuse = 0, 9
+	if _, err := get(ctx, srv.URL, nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("kept waiting for a visitor who left: %v", err)
+	}
+}
