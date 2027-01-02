@@ -4,6 +4,7 @@ import { ViewTransition, useCallback, useEffect, useRef, useState, type CSSPrope
 import type { Media } from "../lib/types";
 import { coverOf, scoreOf, smaller, titleOf } from "../lib/media";
 import { STEP, offset, pose, spineTitle, stand } from "../lib/shelf";
+import { useLibrary } from "../lib/use-library";
 
 const COPIES = 2; // so the loop's seam stays off screen
 const SHOWN = 18; // tapes either side drawn before scripts are here, enough for a wide screen
@@ -15,6 +16,7 @@ export function Shelf({ shows, at, onTurn, onOpen }: { shows: Media[]; at: numbe
   const drag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
   const count = shows.length * COPIES;
   const blank = shows[0].id <= 0;
+  const { ready } = useLibrary(); // false only in the page the server sent
   const [start] = useState(at); // where the page is drawn with the tapes; from there on the engine moves them
   // How many tapes either side have their covers. Few until scripts are here, so the open one comes first.
   const [near, setNear] = useState(3);
@@ -170,7 +172,7 @@ export function Shelf({ shows, at, onTurn, onOpen }: { shows: Media[]; at: numbe
 
   return (
     <div className="shelf" aria-hidden onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={onLeave} onDragStart={(e) => e.preventDefault()}>
-      <div className="stage" ref={stage}>
+      <div className={`stage ${ready ? "" : "still"}`} ref={stage}>
         {Array.from({ length: count }, (_, i) => (
           <Tape key={i} index={i} media={shows[i % shows.length]} away={Math.abs(offset(i, at, count))} near={near} start={offset(i, start, count)} blank={blank} />
         ))}
@@ -197,7 +199,7 @@ function Tape({ media, index, away, near, start, blank }: { media: Media; index:
 
   return (
     // Off a phone's screen until the engine says otherwise: each one drawn there slows the first picture.
-    <div className={`tape ${blank ? "blank" : ""} tone-${index % 3} ${Math.abs(start) > 4 ? "max-sm:invisible" : ""}`} data-tape={index} style={{ "--tape": media.coverImage.color || "#c9b79a", ...(Math.abs(start) > SHOWN ? { visibility: "hidden" } : stand(start)) } as CSSProperties}>
+    <div className={`tape ${blank ? "blank" : ""} tone-${index % 3} ${Math.abs(start) > 4 ? "max-sm:invisible" : ""} ${start === 0 ? "first" : ""}`} data-tape={index} style={{ "--tape": media.coverImage.color || "#c9b79a", ...(Math.abs(start) > SHOWN ? { visibility: "hidden" } : stand(start)) } as CSSProperties}>
       <div className="face side" />
       <div className="face spine">
         {small && asked.current.small === cover ? <img src={small} alt="" draggable={false} className="aspect-[1/1.15] w-full object-cover" /> : <span className="aspect-[1/1.15] w-full" />}

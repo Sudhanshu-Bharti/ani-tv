@@ -148,6 +148,11 @@
   @variant sideways { .shelf { --H: clamp(140px, 42svh, 200px); } }
   .stage { position: absolute; left: var(--at); top: 50%; height: var(--H); width: 0; margin-top: calc(var(--H) / -2); transform-style: preserve-3d; }
   .tape { position: absolute; top: 0; left: 0; height: 100%; width: 0; transform-style: preserve-3d; }
+  /* Until scripts are here only the open cover shows, flat but standing where the engine will put it: a first frame in 3D holds the page up. */
+  .still, .still .tape { transform-style: flat; }
+  .still .tape:not(.first), .still .spine, .still .side { display: none; }
+  .still .first { transform: scale(1.0603) translateY(-3%) rotate(-4deg) !important; }
+  .still .front { transform: none; }
   .face { position: absolute; top: 0; height: 100%; backface-visibility: hidden; overflow: hidden; }
   .side, .front { box-shadow: 0 0 0 0.6px var(--card); } /* laps the corner, or the page shows through the join */
   .face::after { content: ""; position: absolute; inset: 0; background: #000; opacity: var(--shade, 0); }
