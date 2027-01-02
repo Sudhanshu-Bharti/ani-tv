@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import type { Media } from "../lib/types";
-import { airDate, lastOut } from "../lib/media";
+import { airDate, askFor, lastOut } from "../lib/media";
+import { findEarly } from "../lib/streams";
 import { nextEpisode, useLibrary } from "../lib/use-library";
 import { PenCircle } from "./opensourceui/pen-circle";
 import { Icon } from "./typicon";
@@ -23,8 +24,9 @@ export function PlayButton({ media }: { media: Media }) {
       </p>
     );
   }
+  const reach = () => findEarly({ show: askFor(media), ep, ...library.settings });
   return (
-    <Link href={`/watch/${media.id}/${ep}`} className="btn">
+    <Link href={`/watch/${media.id}/${ep}`} onPointerEnter={reach} onFocus={reach} className="btn">
       <Icon name="play" className="-ml-2 h-7 w-7" />
       {library.completed.includes(media.id) ? "Watch again" : `${show?.lastEp || show?.resumeEp ? "Continue" : "Play"} episode ${ep}`}
     </Link>

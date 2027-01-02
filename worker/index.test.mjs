@@ -31,3 +31,15 @@ globalThis.fetch = async () => new Response("<html>no</html>", { status: 403 });
 assert.equal((await get(good)).status, 502);
 globalThis.fetch = async () => { throw new DOMException("too slow", "TimeoutError"); };
 assert.equal((await get(good)).status, 504);
+
+const file = await seal({ u: "https://cdn.top/1.mp4", r: "https://p.top/", f: true, e: later });
+globalThis.fetch = async (url, init) => ((asked = init.headers), new Response("456", { status: 206, headers: { "Content-Range": "bytes 4-6/10", "Content-Length": "3" } }));
+r = await worker.fetch(new Request(`https://w.dev/${file}`, { headers: { Range: "bytes=4-6" } }), env);
+assert.equal(asked.Range, "bytes=4-6");
+assert.equal(asked.Referer, "https://p.top/");
+assert.equal(r.status, 206, "without this the browser can't seek");
+assert.equal(r.headers.get("content-range"), "bytes 4-6/10");
+assert.equal(r.headers.get("content-type"), "video/mp4");
+assert.equal(await r.text(), "456");
+globalThis.fetch = async () => new Response("no", { status: 404 });
+assert.equal((await worker.fetch(new Request(`https://w.dev/${file}`), env)).status, 502);

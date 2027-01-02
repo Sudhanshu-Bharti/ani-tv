@@ -80,7 +80,11 @@ export const similarTo = (m: Pick<Media, "relations" | "recommendations">): Rela
   return (m.recommendations?.nodes ?? []).flatMap(({ rating, mediaRecommendation: r }) => (r && rating > 0 && r.type === "ANIME" && !r.isAdult && !own.has(r.id) ? [r] : []));
 };
 
-export const episodesURL = (m: Media) => `/api/episodes?q=${encodeURIComponent(m.title.romaji || m.title.english)}&id=${m.id}`;
+/** How the video site is asked for a show: by every name it may go under, likeliest first. */
+export const askFor = (m: Pick<Media, "id" | "title">) =>
+  `${new URLSearchParams([...[...new Set([m.title.romaji, m.title.english])].filter(Boolean).map((t) => ["q", t]), ["id", `${m.id}`]])}`;
+
+export const episodesURL = (m: Media) => `/api/episodes?${askFor(m)}`;
 
 export const infoOf = (m: Media): ShowInfo => ({
   id: m.id,

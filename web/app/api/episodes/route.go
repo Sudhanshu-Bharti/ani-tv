@@ -9,9 +9,9 @@ import (
 )
 
 func GET(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query().Get("q")
+	names := r.URL.Query()["q"]
 	idStr := r.URL.Query().Get("id")
-	if q == "" || idStr == "" {
+	if len(names) == 0 || names[0] == "" || idStr == "" {
 		http.Error(w, "q and id required", 400)
 		return
 	}
@@ -20,7 +20,7 @@ func GET(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "id must be integer", 400)
 		return
 	}
-	eps, err := scraper.Episodes(r.Context(), q, id)
+	eps, err := scraper.Episodes(r.Context(), names, id)
 	if err != nil {
 		http.Error(w, err.Error(), 502)
 		return

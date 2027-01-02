@@ -16,6 +16,17 @@ async function open(token, secret) {
   return grant;
 }
 
+/** Passes on the part of a whole file that the browser asks for, as it arrives: a file is too big to hold here. */
+async function sendFile(url, headers, range) {
+  const slow = new AbortController();
+  const timer = setTimeout(() => slow.abort(new DOMException("video server took too long", "TimeoutError")), 10_000);
+  const r = await fetch(url, { headers: range ? { ...headers, Range: range } : headers, signal: slow.signal }).finally(() => clearTimeout(timer));
+  if (r.status !== 200 && r.status !== 206) return say(502, `video server: HTTP ${r.status}`);
+  const out = new Headers({ ...CORS, "Content-Type": "video/mp4" });
+  for (const name of ["Accept-Ranges", "Content-Length", "Content-Range"]) if (r.headers.has(name)) out.set(name, r.headers.get(name));
+  return new Response(r.body, { status: r.status, headers: out });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method !== "GET") return say(405, "GET only");
@@ -29,6 +40,7 @@ export default {
     if (grant.r) headers.Referer = grant.r;
     if (grant.o) headers.Origin = grant.o;
     try {
+      if (grant.f) return await sendFile(grant.u, headers, request.headers.get("Range"));
       const r = await fetch(grant.u, { headers, signal: AbortSignal.timeout(10_000) });
       if (!r.ok) return say(502, `video server: HTTP ${r.status}`);
       // Read whole, not passed through: only then can a server that is too slow still be answered with 504.

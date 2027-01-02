@@ -12,6 +12,7 @@ type streamResponse struct {
 	Token     string   `json:"token"`
 	URL       string   `json:"url"`
 	Subs      string   `json:"subs,omitempty"`
+	File      bool     `json:"file,omitempty"`
 	Host      string   `json:"host"`
 	Quality   string   `json:"quality"`
 	Qualities []string `json:"qualities"`
@@ -20,10 +21,10 @@ type streamResponse struct {
 // Lives beside the proxy route because next dev runs each route in its own process,
 // and without a build each process seals links with its own key.
 func resolveStream(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query().Get("q")
+	names := r.URL.Query()["q"]
 	idStr := r.URL.Query().Get("id")
 	epStr := r.URL.Query().Get("ep")
-	if q == "" || idStr == "" || epStr == "" {
+	if len(names) == 0 || names[0] == "" || idStr == "" || epStr == "" {
 		http.Error(w, "q, id, and ep required", 400)
 		return
 	}
@@ -31,11 +32,11 @@ func resolveStream(w http.ResponseWriter, r *http.Request) {
 	ep, _ := strconv.Atoi(epStr)
 	quality := r.URL.Query().Get("quality")
 	if quality == "" {
-		quality = "best"
+		quality = "auto"
 	}
 	dub := r.URL.Query().Get("dub") == "true"
 
-	stream, err := scraper.Resolve(r.Context(), id, ep, q, quality, dub, r.URL.Query()["failed"])
+	stream, err := scraper.Resolve(r.Context(), id, ep, names, quality, dub, r.URL.Query()["failed"])
 	if err != nil {
 		http.Error(w, err.Error(), 502)
 		return
@@ -45,7 +46,8 @@ func resolveStream(w http.ResponseWriter, r *http.Request) {
 
 	resp := streamResponse{
 		Token:     token,
-		URL:       "/api/proxy/" + token + "/master.m3u8",
+		URL:       scraper.PlayURL(stream, token),
+		File:      stream.File,
 		Host:      stream.Host,
 		Quality:   stream.Quality,
 		Qualities: stream.Qualities,

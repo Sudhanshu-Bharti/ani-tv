@@ -39,9 +39,19 @@ type Stream struct {
 	URL       string   `json:"url"`
 	Referer   string   `json:"referer"`
 	Origin    string   `json:"origin"`
-	HLS       bool     `json:"hls"`
 	Audio     string   `json:"audio"`
 	Sub       string   `json:"sub"`
+	// The sizes the player may move between by itself, tallest first; empty for a single size.
+	Rungs []Rung `json:"rungs"`
+	// One whole MP4 file rather than a playlist.
+	File bool `json:"file"`
+}
+
+// Rung is one size of a stream.
+type Rung struct {
+	URL string `json:"u"`
+	// What a master playlist says about it: BANDWIDTH, RESOLUTION and so on.
+	Info string `json:"i"`
 }
 
 type Episode struct {
@@ -130,8 +140,9 @@ type link struct {
 	provider             string // the network it comes from; one network has several servers
 	quality              string
 	url, referer, origin string
-	hls                  bool
 	audio, sub           string
+	from, info           string // the master playlist that lists it, and what that says about it
+	file                 bool   // a whole MP4 file, which comes without a playlist
 }
 
 func (l link) height() int { n, _ := strconv.Atoi(l.quality); return n }
@@ -199,6 +210,7 @@ func getLinks(ctx context.Context, s Show, ep int, dub bool) ([]link, error) {
 	if dub {
 		kinds = []string{"dub"}
 	}
+	var files []link // the first track's, for when no track has a playlist
 	for _, kind := range kinds {
 		var chunk string
 		for _, c := range strings.Split(tracks, `{track:"`) {
@@ -207,10 +219,17 @@ func getLinks(ctx context.Context, s Show, ep int, dub bool) ([]link, error) {
 				break
 			}
 		}
-		if out := trackLinks(ctx, chunk, hoisted); len(out) > 0 {
-			slices.SortStableFunc(out, func(a, b link) int { return cmp.Compare(b.height(), a.height()) })
+		out := trackLinks(ctx, chunk, hoisted)
+		slices.SortStableFunc(out, func(a, b link) int { return cmp.Compare(b.height(), a.height()) })
+		if slices.ContainsFunc(out, func(l link) bool { return !l.file }) {
 			return out, nil
 		}
+		if len(files) == 0 {
+			files = out
+		}
+	}
+	if len(files) > 0 {
+		return files, nil
 	}
 	return nil, errors.New("miruro: no sources for this episode")
 }
@@ -219,9 +238,9 @@ func trackLinks(ctx context.Context, chunk, hoisted string) []link {
 	type job struct {
 		base link
 		url  string
-		hls  bool
 	}
 	var jobs []job
+	var files []link
 	for i, prov := range strings.Split(chunk, `{provider:"`) {
 		if i == 0 {
 			continue
@@ -260,7 +279,12 @@ func trackLinks(ctx context.Context, chunk, hoisted string) []link {
 				if q := qualityRe.FindStringSubmatch(s); q != nil {
 					b.quality = q[1]
 				}
-				jobs = append(jobs, job{b, u[1], strings.Contains(f[1], "hls")})
+				if strings.Contains(f[1], "hls") {
+					jobs = append(jobs, job{b, u[1]})
+				} else if strings.Contains(f[1], "mp4") {
+					b.url, b.file, b.quality = u[1], true, cmp.Or(b.quality, "default")
+					files = append(files, b)
+				}
 			}
 		}
 	}
@@ -272,14 +296,6 @@ func trackLinks(ctx context.Context, chunk, hoisted string) []link {
 		first = make(chan struct{})
 	)
 	for i, j := range jobs {
-		if !j.hls {
-			j.base.url = j.url
-			if j.base.quality == "" {
-				j.base.quality = "default"
-			}
-			res[i] = []link{j.base}
-			continue
-		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -308,19 +324,20 @@ func trackLinks(ctx context.Context, chunk, hoisted string) []link {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	return slices.Concat(res...)
+	return append(slices.Concat(res...), files...)
 }
 
 var (
 	heightRe = regexp.MustCompile(`RESOLUTION=[0-9]+x([0-9]+)`)
 	uriRe    = regexp.MustCompile(`URI="([^"]*)"`)
+	infoRe   = regexp.MustCompile(`[:,]((?:BANDWIDTH|RESOLUTION|CODECS|FRAME-RATE)=(?:"[^"]*"|[^",]+))`)
 )
 
 func variants(pl, plURL string, base link) []link {
 	if !strings.Contains(pl, "#EXTM3U") {
 		return nil
 	}
-	base.hls = true
+	base.from = plURL
 	lines := strings.Split(strings.ReplaceAll(pl, "\r", ""), "\n")
 	abs := func(u string) string {
 		switch {
@@ -360,6 +377,11 @@ func variants(pl, plURL string, base link) []link {
 		if m := heightRe.FindStringSubmatch(l); m != nil {
 			v.quality = m[1]
 		}
+		var info []string
+		for _, m := range infoRe.FindAllStringSubmatch(l, -1) {
+			info = append(info, m[1])
+		}
+		v.info = strings.Join(info, ",")
 		out = append(out, v)
 	}
 	slices.SortStableFunc(out, func(a, b link) int { return cmp.Compare(b.height(), a.height()) })
@@ -405,22 +427,67 @@ func avoid(ls []link, failed []string) []link {
 	return ls
 }
 
+// rungs lists the sizes l's own playlist offers, one of each. Only those share its audio, subtitles and timing.
+func rungs(ls []link, l link) []Rung {
+	var out []Rung
+	var heights []int
+	for _, o := range ls {
+		if o.from != l.from || o.height() == 0 || slices.Contains(heights, o.height()) {
+			continue
+		}
+		if !strings.Contains(o.info, "BANDWIDTH=") {
+			return nil // nothing to choose by
+		}
+		heights = append(heights, o.height())
+		out = append(out, Rung{o.url, o.info})
+	}
+	if len(out) < 2 {
+		return nil
+	}
+	return out
+}
+
+// Shows already matched, by AniList number: a lookup for each play would slow its start.
+var matched sync.Map
+
+// findShow searches by each name in turn: the site doesn't know every show by its first one.
+func findShow(ctx context.Context, names []string, anilistID int) (Show, error) {
+	if s, ok := matched.Load(anilistID); ok {
+		return s.(Show), nil
+	}
+	var failed error
+	for _, name := range names[:min(len(names), 3)] {
+		shows, err := Search(ctx, name)
+		if err != nil {
+			failed = cmp.Or(failed, err)
+			continue
+		}
+		if i := slices.IndexFunc(shows, func(s Show) bool { return anilistID != 0 && s.AniListID == anilistID }); i >= 0 {
+			matched.Store(anilistID, shows[i])
+			return shows[i], nil
+		}
+	}
+	return Show{}, cmp.Or(failed, errors.New("miruro: show not found in search results"))
+}
+
 // Resolve finds a stream for an episode, on a server that isn't one of failed.
-func Resolve(ctx context.Context, anilistID, ep int, q, quality string, dub bool, failed []string) (Stream, error) {
-	shows, err := Search(ctx, q)
+// names are the show's titles, likeliest first. quality is a height, or "auto" to let the player choose.
+func Resolve(ctx context.Context, anilistID, ep int, names []string, quality string, dub bool, failed []string) (Stream, error) {
+	show, err := findShow(ctx, names, anilistID)
 	if err != nil {
 		return Stream{}, err
 	}
-	i := slices.IndexFunc(shows, func(s Show) bool { return anilistID != 0 && s.AniListID == anilistID })
-	if i < 0 {
-		return Stream{}, errors.New("miruro: show not found in search results")
-	}
-	ls, err := getLinks(ctx, shows[i], ep, dub)
+	ls, err := getLinks(ctx, show, ep, dub)
 	if err != nil {
+		matched.Delete(anilistID) // in case the site has moved the show
 		return Stream{}, err
 	}
 	if ls = avoid(ls, failed); len(ls) == 0 {
 		return Stream{}, errors.New("miruro: every server for this episode failed")
+	}
+	// A file can't change size on the way and starts slower, so it's for when there is nothing else.
+	if slices.ContainsFunc(ls, func(l link) bool { return !l.file }) {
+		ls = slices.DeleteFunc(ls, func(l link) bool { return l.file })
 	}
 	l := pick(ls, quality)
 	var heights []string
@@ -429,15 +496,20 @@ func Resolve(ctx context.Context, anilistID, ep int, q, quality string, dub bool
 			heights = append(heights, o.quality)
 		}
 	}
+	var sizes []Rung
+	if quality == "auto" {
+		sizes = rungs(ls, l)
+	}
 	return Stream{
 		Host:    l.host(),
 		Quality: l.quality, Qualities: heights,
 		URL:     l.url,
 		Referer: l.referer,
 		Origin:  l.origin,
-		HLS:     l.hls,
 		Audio:   l.audio,
 		Sub:     l.sub,
+		Rungs:   sizes,
+		File:    l.file,
 	}, nil
 }
 
@@ -462,17 +534,14 @@ func parseEpisodes(page string) []Episode {
 	return out
 }
 
-func Episodes(ctx context.Context, q string, anilistID int) ([]Episode, error) {
-	shows, err := Search(ctx, q)
+func Episodes(ctx context.Context, names []string, anilistID int) ([]Episode, error) {
+	show, err := findShow(ctx, names, anilistID)
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(shows, func(s Show) bool { return s.AniListID == anilistID })
-	if i < 0 {
-		return nil, errors.New("miruro: show not found")
-	}
-	page, err := get(ctx, fmt.Sprintf("%s/watch/%s/x?ep=1", miruroBase, shows[i].ID), nil)
+	page, err := get(ctx, fmt.Sprintf("%s/watch/%s/x?ep=1", miruroBase, show.ID), nil)
 	if err != nil {
+		matched.Delete(anilistID)
 		return nil, err
 	}
 	return parseEpisodes(page), nil

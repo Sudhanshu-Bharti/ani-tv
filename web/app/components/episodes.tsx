@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { Media, ScraperEpisode } from "../lib/types";
-import { airDate, infoOf, lastOut, untilAir } from "../lib/media";
+import { airDate, askFor, infoOf, lastOut, untilAir } from "../lib/media";
+import { findEarly } from "../lib/streams";
 import { nextEpisode, resumeFraction, useLibrary } from "../lib/use-library";
 import { PenCircle } from "./opensourceui/pen-circle";
 import { Icon } from "./typicon";
@@ -97,7 +98,7 @@ export function Episodes({ media, scraped, current }: { media: Media; scraped: S
               {locked ? (
                 <div className="max-[479px]:flex max-[479px]:gap-3.5">{body}</div>
               ) : (
-                <Link href={`/watch/${media.id}/${n}`} aria-current={n === current ? "page" : undefined} className="group block max-[479px]:flex max-[479px]:gap-3.5 max-[479px]:pr-12">
+                <Link href={`/watch/${media.id}/${n}`} onPointerDown={() => n !== current && findEarly({ show: askFor(media), ep: n, ...library.settings })} aria-current={n === current ? "page" : undefined} className="group block max-[479px]:flex max-[479px]:gap-3.5 max-[479px]:pr-12">
                   {body}
                 </Link>
               )}
