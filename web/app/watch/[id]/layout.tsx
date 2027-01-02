@@ -4,28 +4,14 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import type { Media, ScraperEpisode } from "../../lib/types";
-import { airDate, episodesURL, getJSON, infoOf, lastOut, titleOf } from "../../lib/media";
+import { airDate, askFor, episodesURL, getJSON, infoOf, lastOut, peek, recall, titleOf } from "../../lib/media";
 import { findSkips, type Skip } from "../../lib/skips";
+import { findEarly, findStream, type StreamData } from "../../lib/streams";
 import { useLibrary } from "../../lib/use-library";
 import { useRoom } from "../../lib/use-room";
 import { TabTitle } from "../../components/tab-title";
 import { Player, Tuning } from "../../components/player";
 import { Episodes } from "../../components/episodes";
-
-interface StreamData {
-  for: string;
-  url: string;
-  subs?: string;
-  host: string;
-  quality: string;
-  qualities: string[] | null;
-}
-
-function find(media: Media, ep: number, dub: boolean, quality: string, dead: string[]) {
-  const q = new URLSearchParams({ q: media.title.romaji || media.title.english, id: `${media.id}`, ep: `${ep}`, quality, dub: `${dub}` });
-  for (const host of dead) q.append("failed", host);
-  return getJSON<StreamData>(`/api/proxy/stream?${q}`);
-}
 
 export default function WatchLayout({ children }: { children: ReactNode }) {
   const params = useParams();
@@ -33,12 +19,11 @@ export default function WatchLayout({ children }: { children: ReactNode }) {
   const ep = Number(params.ep);
   const { library, ready, savePosition, markWatched, setDub, setQuality, setAutoplay } = useLibrary();
   const { dub, quality, autoplay } = library.settings;
-  const [media, setMedia] = useState<Media | null>(null);
+  const [media, setMedia] = useState(() => peek<Media>(`/api/show/${id}`) ?? recall(id)); // from the page you came from: no need to wait for it again
   const [scraped, setScraped] = useState<ScraperEpisode[] | null>(null);
-  const [found, setStream] = useState<StreamData | null>(null);
+  const [found, setStream] = useState<(StreamData & { for: string }) | null>(null);
   // Never play one episode's stream as another: its progress would be saved under the wrong number.
-  const keyOf = (n: number) => `${n} ${dub} ${quality}`;
-  const wanted = keyOf(ep);
+  const wanted = `${ep} ${dub} ${quality}`;
   const stream = found?.for === wanted ? found : null;
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -47,7 +32,8 @@ export default function WatchLayout({ children }: { children: ReactNode }) {
   useRoom(media?.coverImage.color);
   const marked = useRef(false);
   const at = useRef<number | null>(null); // how far into this episode we are, for when only its stream changes
-  const ahead = useRef<{ for: string; stream: Promise<StreamData> } | null>(null);
+  const early = !!media && ep > lastOut(media);
+  const show = media?.id === id && !early ? askFor(media) : ""; // text, so fresh details about the show don't restart its stream
 
   useEffect(() => {
     let stale = false;
@@ -60,7 +46,11 @@ export default function WatchLayout({ children }: { children: ReactNode }) {
           .catch(() => [])
           .then((eps) => !stale && setScraped(eps || []));
       })
-      .catch(() => !stale && setFailed(true));
+      .catch(() => {
+        if (stale) return;
+        setScraped([]);
+        if (!recall(id) && !peek(`/api/show/${id}`)) setFailed(true);
+      });
     return () => {
       stale = true;
     };
@@ -91,19 +81,17 @@ export default function WatchLayout({ children }: { children: ReactNode }) {
   }, [id, ep]);
 
   useEffect(() => {
-    if (!ready || media?.id !== id || ep > lastOut(media)) return;
+    if (!ready || !show) return;
     let stale = false;
     setStream(null);
     setFailed(false);
-    const fetched = ahead.current?.for === wanted ? ahead.current.stream : null;
-    ahead.current = null; // a retry has to look again
-    (fetched ?? find(media, ep, dub, quality, dead.current))
+    findStream({ show, ep, dub, quality }, dead.current)
       .then((s) => !stale && setStream({ ...s, for: wanted }))
       .catch(() => !stale && setFailed(true));
     return () => {
       stale = true;
     };
-  }, [ready, media, id, ep, dub, quality, attempt]);
+  }, [ready, show, ep, dub, quality, attempt]);
 
   const last = media ? Math.min(lastOut(media), media.episodes || Infinity) : Infinity;
   const next = ep < last ? `/watch/${id}/${ep + 1}` : undefined;
@@ -119,10 +107,7 @@ export default function WatchLayout({ children }: { children: ReactNode }) {
     if (marked.current || !media) return;
     marked.current = true;
     markWatched(infoOf(media), ep);
-    if (!next) return;
-    const stream = find(media, ep + 1, dub, quality, dead.current);
-    stream.catch(() => (ahead.current = null)); // the next page looks again and reports it
-    ahead.current = { for: keyOf(ep + 1), stream };
+    if (next) findEarly({ show: askFor(media), ep: ep + 1, dub, quality }, dead.current);
   }, [media, ep, next, dub, quality, markWatched]);
   const host = stream?.host;
   const handleError = useCallback(() => {
@@ -144,7 +129,6 @@ export default function WatchLayout({ children }: { children: ReactNode }) {
   });
 
   const airing = media?.nextAiringEpisode;
-  const early = !!media && ep > lastOut(media);
   const saved = library.shows[id];
   // Coming back to an episode picks it up a little earlier, or from the top if it was finished.
   const resume = saved?.resumeEp === ep && saved.resumeAt < saved.resumeDur * 0.9 ? Math.max(0, saved.resumeAt - 5) : 0;
@@ -162,7 +146,7 @@ export default function WatchLayout({ children }: { children: ReactNode }) {
             src={stream?.url}
             subtitles={stream?.subs}
             dub={dub}
-            quality={stream?.quality}
+            quality={quality === "auto" ? quality : stream?.quality}
             qualities={stream?.qualities ?? []}
             onQuality={setQuality}
             startAt={at.current ?? resume}

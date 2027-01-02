@@ -13,7 +13,7 @@ function empty(): Library {
     watchLater: [],
     completed: [],
     history: [],
-    settings: { dub: false, quality: "best", autoplay: true },
+    settings: { dub: false, quality: "auto", autoplay: true },
   };
 }
 
@@ -21,7 +21,9 @@ function read(raw = localStorage.getItem(KEY)): Library {
   const lib = empty();
   if (!raw) return lib;
   const saved = JSON.parse(raw);
-  return { ...lib, ...saved, settings: { ...lib.settings, ...saved.settings } };
+  const settings = { ...lib.settings, ...saved.settings };
+  if (settings.quality === "best") settings.quality = "auto"; // the old default, which nobody could pick
+  return { ...lib, ...saved, settings };
 }
 
 const EMPTY = empty();

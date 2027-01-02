@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -37,7 +38,7 @@ func TestEpisodes(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs the internet")
 	}
-	eps, err := Episodes(context.Background(), "frieren", 154587)
+	eps, err := Episodes(context.Background(), []string{"frieren"}, 154587)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,10 +51,10 @@ func TestEpisodes(t *testing.T) {
 }
 
 func TestToken(t *testing.T) {
-	want := Stream{URL: "https://a.top/v.m3u8", Referer: "https://p.top/", Origin: "https://p.top", Audio: "https://a.top/a.m3u8", Sub: "https://s.top/en.vtt"}
+	want := Stream{URL: "https://a.top/v.m3u8", Referer: "https://p.top/", Origin: "https://p.top", Audio: "https://a.top/a.m3u8", Sub: "https://s.top/en.vtt", Rungs: []Rung{{"https://a.top/v.m3u8", "BANDWIDTH=1"}}}
 	token := Token(want)
 	g, ok := open(token)
-	if !ok || g != (grant{want.URL, want.Referer, want.Origin, want.Audio, want.Sub, g.Expires}) {
+	if !ok || !reflect.DeepEqual(g, grant{want.URL, want.Referer, want.Origin, want.Audio, want.Sub, want.Rungs, g.Expires}) {
 		t.Fatalf("token lost something: %v %+v", ok, g)
 	}
 
@@ -80,7 +81,7 @@ func TestProxyHandler_separateAudio(t *testing.T) {
 		w.Write([]byte("#EXTM3U\n#EXTINF:4,\n" + cdn.URL + "/a1.ts\n"))
 	})
 
-	token := Token(Stream{URL: upstream.URL + "/video.m3u8", Audio: upstream.URL + "/audio.m3u8", HLS: true})
+	token := Token(Stream{URL: upstream.URL + "/video.m3u8", Audio: upstream.URL + "/audio.m3u8"})
 	get := func(path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		ProxyHandler(w, httptest.NewRequest(http.MethodGet, "/", nil), token, path)
@@ -118,7 +119,7 @@ func TestProxyHandler_slowServer(t *testing.T) {
 
 func TestPick(t *testing.T) {
 	ls := []link{{quality: "default"}, {quality: "1080"}, {quality: "720", url: "bare"}, {quality: "720", url: "subbed", sub: "s"}, {quality: "480"}}
-	for asked, want := range map[string]string{"best": "default", "1080": "1080", "360": "480", "540": "480", "800p": "720"} {
+	for asked, want := range map[string]string{"auto": "default", "1080": "1080", "360": "480", "540": "480", "800p": "720"} {
 		if got := pick(ls, asked); got.quality != want {
 			t.Errorf("asked for %s: got %s, want %s", asked, got.quality, want)
 		}
@@ -226,5 +227,75 @@ func TestEnglishFile(t *testing.T) {
 	})
 	if got != "full" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// site stands in for the video site. It knows its one show by English title only.
+func site(t *testing.T) (searches *int) {
+	searches = new(int)
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	mux.HandleFunc("/search", func(w http.ResponseWriter, r *http.Request) {
+		*searches++
+		items := ""
+		if r.URL.Query().Get("q") == "English" {
+			items = `{id:"abc",external_ids:{mal:["1"],anilist:["42"]},title:{english:"English"},format:"TV"}`
+		}
+		w.Write([]byte("items:[" + items + "],entityItems:"))
+	})
+	mux.HandleFunc("/watch/abc/x", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`tracks:[{track:"ssub",providers:[{provider:"file",servers:[{server:"a",streams:[{url:"` + srv.URL + `/whole.mp4",format:"mp4",quality:"2160"}]}]},` +
+			`{provider:"sun",servers:[{server:"b",streams:[{url:"` + srv.URL + `/master.m3u8",format:"hls",quality:"1080"}]}]}]}],config:`))
+	})
+	mux.HandleFunc("/master.m3u8", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("#EXTM3U\n" +
+			"#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=7,BANDWIDTH=800000,RESOLUTION=640x360,CODECS=\"avc1.4d401e,mp4a.40.2\"\nlow.m3u8\n" +
+			"#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080\nhigh.m3u8\n"))
+	})
+	old := miruroBase
+	miruroBase = srv.URL
+	matched.Clear()
+	t.Cleanup(func() { miruroBase = old; matched.Clear(); srv.Close() })
+	return searches
+}
+
+func TestResolve_otherName(t *testing.T) {
+	searches := site(t)
+	for range 2 {
+		if _, err := Resolve(context.Background(), 42, 1, []string{"Romaji", "English"}, "auto", false, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if *searches != 2 {
+		t.Errorf("searched %d times, want 2: once for each name, and none for the second play", *searches)
+	}
+	if _, err := Resolve(context.Background(), 43, 1, []string{"Romaji", "English"}, "auto", false, nil); err == nil {
+		t.Error("played a show with another AniList number")
+	}
+}
+
+func TestResolve_sizes(t *testing.T) {
+	site(t)
+	s, err := Resolve(context.Background(), 42, 1, []string{"English"}, "auto", false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasSuffix(s.URL, ".mp4") || !reflect.DeepEqual(s.Qualities, []string{"1080", "360"}) {
+		t.Fatalf("offers a file the player can't open: %+v", s)
+	}
+	w := httptest.NewRecorder()
+	ProxyHandler(w, httptest.NewRequest(http.MethodGet, "/", nil), Token(s), "master.m3u8")
+	lines := strings.Split(strings.TrimSpace(w.Body.String()), "\n")
+	if len(lines) != 5 || lines[1] != "#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080" ||
+		lines[3] != `#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"` {
+		t.Fatalf("got\n%s", w.Body)
+	}
+	if g, ok := open(strings.Split(lines[4], "/")[3]); !ok || !strings.HasSuffix(g.URL, "/low.m3u8") {
+		t.Errorf("second size plays %q", g.URL)
+	}
+
+	s, err = Resolve(context.Background(), 42, 1, []string{"English"}, "360", false, nil)
+	if err != nil || s.Quality != "360" || s.Rungs != nil {
+		t.Errorf("asked for 360p only: got %+v, %v", s, err)
 	}
 }

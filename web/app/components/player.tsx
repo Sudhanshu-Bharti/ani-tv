@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef, type React
 import Link from "next/link";
 import { Icon } from "./typicon";
 import { useRouter } from "next/navigation";
-import Hls, { type LoadPolicy } from "hls.js";
+import Hls, { ErrorDetails, type LoadPolicy } from "hls.js";
 import {
   MediaAirplayButton,
   MediaCaptionsButton,
@@ -73,6 +73,26 @@ const PATIENCE: LoadPolicy = {
   },
 };
 
+const SWITCH = 2; // hls.js's NetworkErrorAction.SendAlternateToPenaltyBox, which it only exports as a type
+
+// How fast the last stream came in, in bits a second, so the next one starts at a size that fits.
+// Before there has been one: what the browser says, up to 3 million, which is about 720p.
+const SPEED = "ani-tv-speed";
+const speed = () => {
+  const said = (navigator as { connection?: { downlink?: number } }).connection?.downlink || 3;
+  const guess = Math.min(3, said) * 1_000_000;
+  try {
+    return Number(localStorage.getItem(SPEED)) || guess;
+  } catch {
+    return guess;
+  }
+};
+const keepSpeed = (bits: number) => {
+  try {
+    if (bits > 0) localStorage.setItem(SPEED, `${Math.round(bits)}`);
+  } catch {} // storage blocked
+};
+
 export function Player({ src, subtitles, dub, quality, qualities = [], onQuality = () => {}, startAt, title, previous, next, nextTitle, skips, onLength, autoplay, onProgress, onWatched, onError, children }: PlayerProps) {
   const router = useRouter();
   const [controller, setController] = useState<ComponentRef<typeof MediaController> | null>(null);
@@ -125,7 +145,8 @@ export function Player({ src, subtitles, dub, quality, qualities = [], onQuality
     };
 
     if (Hls.isSupported()) {
-      const hls = new Hls({ enableWorker: true, startPosition: start || -1, fragLoadPolicy: PATIENCE });
+      const hls = new Hls({ enableWorker: true, startPosition: start || -1, fragLoadPolicy: PATIENCE, abrEwmaDefaultEstimate: speed() });
+      let gaveUp = false;
       hls.loadSource(src);
       hls.attachMedia(video);
 
@@ -134,11 +155,17 @@ export function Player({ src, subtitles, dub, quality, qualities = [], onQuality
       });
 
       hls.on(Hls.Events.ERROR, (_, data) => {
-        if (data.fatal) errorRef.current();
+        // Out of retries, hls.js would try every other size in turn. They're on the same server, so leave it.
+        const tired = [ErrorDetails.FRAG_LOAD_ERROR, ErrorDetails.FRAG_LOAD_TIMEOUT].includes(data.details) && data.errorAction?.action === SWITCH;
+        if (!data.fatal && !tired) return;
+        hls.stopLoad();
+        if (!gaveUp) errorRef.current();
+        gaveUp = true;
       });
 
       return () => {
         leave();
+        keepSpeed(hls.bandwidthEstimate);
         hls.destroy();
       };
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
@@ -282,7 +309,7 @@ export function Player({ src, subtitles, dub, quality, qualities = [], onQuality
         {src && subtitles && <MediaCaptionsButton noTooltip />}
         <MediaPlaybackRateButton rates={[1, 1.25, 1.5, 2]} noTooltip />
         {quality && qualities.length > 1 && (
-          <Picker label="Quality" options={qualities.map((q) => ({ value: q, label: `${q}p` }))} value={quality} onChange={onQuality} container={full ? controller : undefined} />
+          <Picker label="Quality" options={[{ value: "auto", label: "Auto" }, ...qualities.map((q) => ({ value: q, label: `${q}p` }))]} value={quality} onChange={onQuality} container={full ? controller : undefined} />
         )}
         {dub !== undefined && <AudioChoice />}
       </div>

@@ -26,6 +26,7 @@ type grant struct {
 	Origin  string `json:"o,omitempty"`
 	Audio   string `json:"a,omitempty"`
 	Sub     string `json:"s,omitempty"`
+	Rungs   []Rung `json:"v,omitempty"`
 	Expires int64  `json:"e"`
 }
 
@@ -71,7 +72,7 @@ func open(token string) (g grant, ok bool) {
 
 // Token makes the part of a proxy link that stands for a stream.
 func Token(s Stream) string {
-	return grant{s.URL, s.Referer, s.Origin, s.Audio, s.Sub, time.Now().Add(6 * time.Hour).Unix()}.seal()
+	return grant{s.URL, s.Referer, s.Origin, s.Audio, s.Sub, s.Rungs, time.Now().Add(6 * time.Hour).Unix()}.seal()
 }
 
 func ProxyHandler(w http.ResponseWriter, r *http.Request, token, path string) {
@@ -82,13 +83,8 @@ func ProxyHandler(w http.ResponseWriter, r *http.Request, token, path string) {
 	}
 
 	switch {
-	case path == "master.m3u8" && g.Audio != "":
-		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-		fmt.Fprintf(w, `#EXTM3U
-#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="audio",DEFAULT=YES,AUTOSELECT=YES,URI="/api/proxy/%[1]s/audio"
-#EXT-X-STREAM-INF:BANDWIDTH=5000000,AUDIO="audio"
-/api/proxy/%[1]s/video
-`, token)
+	case path == "master.m3u8" && (g.Audio != "" || len(g.Rungs) > 0):
+		writeMaster(w, g, token)
 	case path == "master.m3u8", path == "video":
 		proxyPlaylist(w, r, g, g.URL)
 	case path == "seg":
@@ -99,6 +95,24 @@ func ProxyHandler(w http.ResponseWriter, r *http.Request, token, path string) {
 		proxyPlaylist(w, r, g, g.Audio)
 	default:
 		http.Error(w, "not found", 404)
+	}
+}
+
+// writeMaster lists every size the player may choose from, and the audio when that comes separately.
+func writeMaster(w http.ResponseWriter, g grant, token string) {
+	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+	fmt.Fprintln(w, "#EXTM3U")
+	group := ""
+	if g.Audio != "" {
+		group = `,AUDIO="audio"`
+		fmt.Fprintf(w, `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="audio",DEFAULT=YES,AUTOSELECT=YES,URI="/api/proxy/%s/audio"`+"\n", token)
+	}
+	if len(g.Rungs) == 0 {
+		fmt.Fprintf(w, "#EXT-X-STREAM-INF:BANDWIDTH=5000000%s\n/api/proxy/%s/video\n", group, token)
+	}
+	for _, r := range g.Rungs {
+		one := grant{URL: r.URL, Referer: g.Referer, Origin: g.Origin, Expires: g.Expires}
+		fmt.Fprintf(w, "#EXT-X-STREAM-INF:%s%s\n/api/proxy/%s/video\n", r.Info, group, one.seal())
 	}
 }
 
