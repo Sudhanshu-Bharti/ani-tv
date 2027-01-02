@@ -157,7 +157,7 @@ export default function WatchLayout({ children }: { children: ReactNode }) {
       {children}
       <TabTitle name={media ? `${ep}. ${titleOf(media.title)}` : undefined} />
       <div className="screen sm:px-6 sideways:px-0">
-        <div className="relative isolate aspect-video overflow-hidden bg-black text-[#f4efe8] sm:rounded-md">
+        <div className="relative isolate aspect-video overflow-hidden bg-black text-[#f4efe8] sm:rounded-md sideways:aspect-auto sideways:h-svh sideways:rounded-none">
           <Player
             src={stream?.url}
             subtitles={stream?.subs}

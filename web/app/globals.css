@@ -230,7 +230,7 @@
 
   /* The picture keeps its controls on screen: it is never taller than the window */
   .screen { margin-inline: auto; max-width: max(640px, min(1440px, calc((100svh - 210px) * 1.7778))); }
-  @variant sideways { .screen { max-width: calc(100svh * 1.7778); } }
+  @variant sideways { .screen { position: relative; max-width: none; } } /* all of it; the episodes are a scroll below */
 
   /* The player (media-chrome). Options sit on top, transport below; touch screens get big centre buttons. */
   .player {
@@ -253,6 +253,10 @@
   :is(.player-top, .player-bottom) > :not(.player-title) { pointer-events: auto; }
   .player-top { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding-bottom: 28px; background: linear-gradient(rgb(0 0 0 / 0.62), transparent); }
   .player-bottom { padding-top: 28px; background: linear-gradient(transparent, rgb(0 0 0 / 0.72)); }
+  @variant sideways { /* clear of the notch and the home bar */
+    .player-top, .player-bottom { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+    .player-bottom { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  }
   .player-bottom media-time-range { display: block; width: 100%; --media-control-height: 28px; }
   .player-bottom media-control-bar { display: flex; align-items: center; }
   .player-bottom media-volume-range { width: 96px; margin-right: 14px; }
@@ -271,6 +275,12 @@
   .player-hop { position: absolute; right: 16px; bottom: 96px; z-index: 1; min-height: 46px; padding-inline: 20px; background: #14141c; color: #fffdf7; box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.4); }
   .player-hop:hover { background: #2a2a36; }
   @media (width < 640px) { .player-hop { right: 10px; bottom: 76px; min-height: 44px; padding-inline: 14px; font-size: 15px; } }
+  .player .player-seek { /* double tap */
+    position: absolute; top: 0; bottom: 0; width: 28%; display: grid; place-items: center; background: rgb(0 0 0 / 0.45); color: #fffdf7;
+    font: 400 22px/1 var(--font-title); pointer-events: none; animation: blink 0.7s forwards;
+  }
+  .player-seek.left-0 { border-radius: 0 50% 50% 0; }
+  .player-seek.right-0 { border-radius: 50% 0 0 50%; }
   .player-touch { position: relative; display: none; gap: 24px; --media-control-height: 52px; --media-button-icon-height: 30px; }
   @media (width < 640px) { .player:has(.player-hop) .player-touch { gap: 10px; transform: translateX(-70px); } } /* out from under the skip button */
   .player-touch > * { width: 52px; height: 52px; border-radius: 50% !important; background: rgb(0 0 0 / 0.45); }
@@ -278,6 +288,7 @@
   @media (hover: none) {
     .player-touch { display: flex; }
     .player .player-mouse { display: none; }
+    .player { --media-tooltip-display: none; } /* they name what a mouse is over; here a tap left them up, over the edge */
     .player[userinactive]:not([mediapaused]) media-time-range { pointer-events: none; }
   }
   @media (width < 640px) { .player-top, .player-bottom { padding-inline: 6px; } .player-top { padding-left: 52px; } .player .tag { padding-inline: 9px; } .player:not([userinactive]) video::-webkit-media-text-track-container { transform: translateY(-62px); } .player-bottom { padding-bottom: 2px; } }
@@ -306,6 +317,7 @@
 ::cue { font-family: var(--font-sans); font-weight: 700; background: rgb(20 20 28 / 0.75); }
 
 @keyframes opening { to { opacity: 0.45; } }
+@keyframes blink { 60% { opacity: 1; } to { opacity: 0; } }
 @keyframes sheet { from { transform: translateY(100%); } }
 @keyframes arrive { from { opacity: 0; transform: translateY(28px); } }
 @keyframes rise { from { transform: translateY(105%); } }
