@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { blurb, lastOut, similarTo, untilAir } from "./media.ts";
+import { blurb, lastOut, similarTo, synopsisOf, untilAir } from "./media.ts";
 
 const now = Date.now() / 1000;
 const airing = (at) => ({ status: "RELEASING", nextAiringEpisode: { episode: 6, airingAt: at } });
@@ -24,3 +24,4 @@ assert.deepEqual(similarTo({ relations: { edges: null }, recommendations: { node
 assert.equal(blurb("Tom &amp; Jerry&#039;s <i>big</i><br><br>day.\n(Source: Crunchyroll)"), "Tom & Jerry's big day.");
 assert.equal(blurb("one two three", 9), "one two…", "cut between words");
 assert.equal(blurb(null), "");
+assert.equal(synopsisOf({ description: "He&rsquo;s back&mdash;5 < 6 &#9733; <b>bold</b> &unknown;" }), "He’s back—5 < 6 ★ bold &unknown;");

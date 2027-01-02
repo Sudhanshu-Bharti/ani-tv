@@ -10,7 +10,6 @@ export default {
   allowedDevOrigins: ["127.0.0.1"],
   rewrites: async () => ({
     beforeFiles: [
-      { source: "/show/:id", has, destination: "/preview/:id" },
       { source: "/watch/:id/:ep", has, destination: "/preview/:id/:ep" },
     ],
     afterFiles: [],

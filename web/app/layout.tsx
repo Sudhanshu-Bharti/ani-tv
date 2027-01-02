@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 // The page reaches the edges of phones with a notch; the gutters and the menu keep clear of it.
 export const viewport: Viewport = { viewportFit: "cover", themeColor: "#6fd3fa" };
 
-const setLights = `var d=document.documentElement,p=location.pathname;d.dataset.lights=(${lightsOn.toString()})()?"on":"off";d.toggleAttribute("data-cinema",p.startsWith("/watch/")||p.startsWith("/hanime/watch/"))`;
+const setLights = `var d=document.documentElement,p=location.pathname;d.dataset.lights=(${lightsOn.toString()})()?"on":"off";d.toggleAttribute("data-cinema",p.startsWith("/watch/")||p.startsWith("/hanime/watch/"));d.toggleAttribute("data-filtered",p==="/search"&&!!location.search)`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

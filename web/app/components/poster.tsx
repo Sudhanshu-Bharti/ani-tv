@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { ViewTransition, type CSSProperties, type ReactNode } from "react";
 import type { Media } from "../lib/types";
 import { coverOf, episodesOf, scoreOf, titleOf } from "../lib/media";
+import { ShowLink } from "./show-link";
 
 interface PosterProps {
   id: number;
@@ -16,7 +16,7 @@ interface PosterProps {
 export function Poster({ id, title, cover, color, onShelf, children }: PosterProps) {
   const name = onShelf ? undefined : `cover-${id}`;
   return (
-    <Link href={`/show/${id}`} className="group block min-w-0">
+    <ShowLink id={id} className="group block min-w-0">
       <span className="case" style={color ? ({ "--tape": color } as CSSProperties) : undefined}>
         <span className="case-box">
           <ViewTransition key={name} name={name} share="tape-out" default="none">
@@ -26,7 +26,7 @@ export function Poster({ id, title, cover, color, onShelf, children }: PosterPro
       </span>
       <h3 className="mt-4 line-clamp-2 text-[17px] leading-snug font-bold group-hover:underline group-hover:decoration-2 group-hover:underline-offset-4">{title}</h3>
       {children}
-    </Link>
+    </ShowLink>
   );
 }
 

@@ -22,21 +22,26 @@ export const coverOf = (m: Pick<Media, "coverImage">) => m.coverImage.extraLarge
 
 export const titleOf = (t: Media["title"]) => t.english || t.romaji;
 
-export const synopsisOf = (m: Media) => {
-  const doc = new DOMParser().parseFromString((m.description || "").replace(/<br\s*\/?>/gi, " "), "text/html");
-  return (doc.body.textContent || "").replace(/\(Source:[^)]*\)/i, "").replace(/\s+/g, " ").trim();
+const ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", mdash: "—", ndash: "–", hellip: "…", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”",
 };
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", "#039": "'", nbsp: " " };
-
-/** The start of a synopsis as plain text, for link previews. Works on the server, where there is no DOMParser. */
-export const blurb = (html: string | null, most = 200) => {
-  const text = (html || "")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&([a-z]+|#\d+);/gi, (all, name) => ENTITIES[name.toLowerCase()] ?? all)
+/** AniList's HTML as plain text. The server has no DOMParser, and both must come to the same text. */
+const plain = (html: string | null) =>
+  (html || "")
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<\/?[a-z][^>]*>/gi, "")
+    .replace(/&#(\d{1,6});/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&([a-z]+);/gi, (all, name) => ENTITIES[name.toLowerCase()] ?? all)
     .replace(/\(Source:[^)]*\)/i, "")
     .replace(/\s+/g, " ")
     .trim();
+
+export const synopsisOf = (m: Media) => plain(m.description);
+
+/** The start of a synopsis, for search results and link previews. */
+export const blurb = (html: string | null, most = 200) => {
+  const text = plain(html);
   return text.length > most ? `${text.slice(0, most).replace(/\s+\S*$/, "")}…` : text;
 };
 

@@ -9,10 +9,12 @@ import { Icon } from "./typicon";
 
 /** Plays the episode you're up to, or says when it airs if you've seen everything that's out. */
 export function PlayButton({ media }: { media: Media }) {
-  const { library } = useLibrary();
+  const { library, ready } = useLibrary();
   const show = library.shows[media.id];
   const ep = nextEpisode(library, media.id);
 
+  // Until the browser takes over, nobody knows which episode you're up to.
+  if (!ready) return <span aria-hidden className="btn invisible">Play episode 1</span>;
   if (ep > lastOut(media)) {
     const airing = media.nextAiringEpisode;
     return (
